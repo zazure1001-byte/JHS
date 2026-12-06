@@ -93,3 +93,58 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  globalThis.Date=RealDate;
  console.log('20 checks passed: one program, exact KST cutoffs, conditional documents, date-only notice and retained search.');
 }
+
+{
+ const routeNow='#pickle/spend', key='JHS:dashboard:v1';
+ const rec={key:'existing',account:'테스트 카드',date:'2026-12-06',type:'구매',merchant:'기존 거래',category:'기타',amount:1000};
+ const els={}, inner={}, events={}, storage={spend:[rec],finance:[],confirmed:[],school:[],qs:null};
+ let saved=JSON.stringify(storage);
+ const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+ globalThis.document={addEventListener(){},querySelector:k=>(k==='#month'||(k==='#research'&&location.hash!=='#pickle/qs'))?null:(els[k]??=node())};
+ globalThis.window={addEventListener:(k,f)=>events[k]=f,scrollTo(){}};
+ globalThis.localStorage={getItem:()=>saved,setItem:(_k,v)=>{saved=v}};
+ globalThis.location={hash:routeNow};
+ const PreviousFormData=globalThis.FormData;
+ globalThis.FormData=class {constructor(form){this.fields=form.fields||{};} [Symbol.iterator](){return Object.entries(this.fields)[Symbol.iterator]();}};
+ after.mountDashboard({spending:()=>({total:null,groups:new Map(),selected:[]}),subscriptions:()=>[]},{status:'ok',items:[]});
+ inner['#edit-record'].onchange({target:{value:rec.key}});
+ const form=inner['#entry-form'];
+ const draft={account:rec.account,date:rec.date,type:rec.type,merchant:rec.merchant,category:rec.category,amount:'1200'};
+ form.fields=draft;
+ const saveCurrent=()=>form.onsubmit({preventDefault(){}});
+ const setOther=(changes,fire=false)=>{saved=JSON.stringify({...JSON.parse(saved),...changes});if(fire)events.storage({key,newValue:saved})};
+ const other={...rec,amount:1100};
+ setOther({spend:[other]},true);
+ saveCurrent();
+ assert.equal(JSON.parse(saved).spend[0].amount,1100,'keeps newer amount from another tab');
+ assert.equal(form.fields.amount,'1200','keeps draft for review');
+ assert.match(inner['#form-feedback'].textContent,/다른 탭/);
+ inner['#edit-record'].onchange({target:{value:rec.key}});
+ setOther({finance:[{key:'test-account',name:'별도 계좌',date:rec.date,balance:3000,invest:0}]});
+ saveCurrent();
+ assert.equal(JSON.parse(saved).spend[0].amount,1200,'allows same record when only another section changed');
+ assert.equal(JSON.parse(saved).finance[0].balance,3000,'keeps latest storage when event has not arrived');
+ setOther({spend:[]},true);
+ saveCurrent();
+ assert.equal(JSON.parse(saved).spend.length,0,'does not restore a deleted record');
+ location.hash='#pickle/finance'; events.hashchange();
+ const financeDraft={name:'별도 계좌',date:rec.date,balance:'3500',invest:'0'};
+ form.fields=financeDraft;
+ setOther({finance:[{key:'test-account',name:'별도 계좌',date:rec.date,balance:3200,invest:0}]},true);
+ saveCurrent();
+ assert.equal(JSON.parse(saved).finance[0].balance,3200,'same-name finance entry from another tab is not replaced');
+ assert.match(inner['#form-feedback'].textContent,/다른 탭/);
+ location.hash='#pickle/qs'; events.hashchange();
+ const qs=els['#research'];
+ qs.fields={strategy:'테스트 전략',date:rec.date,start:'2026-01-01',end:'2026-12-05',result:'초안',status:'검증 완료'};
+ setOther({qs:{...qs.fields,result:'다른 탭 최신 기록'}});
+ qs.onsubmit({preventDefault(){}});
+ assert.equal(JSON.parse(saved).qs.result,'다른 탭 최신 기록','prevents research overwrite before storage event');
+ assert.match(inner['#form-feedback'].textContent,/다른 탭/);
+ saved='{"finance":null}';
+ qs.onsubmit({preventDefault(){}});
+ assert.equal(saved,'{"finance":null}','does not overwrite invalid stored records');
+ assert.match(inner['#form-feedback'].textContent,/읽을 수 없어/);
+ globalThis.FormData=PreviousFormData;
+ console.log('12 checks passed: cross-tab conflicts, preserved draft, independent writes, deleted and unreadable records.');
+}
