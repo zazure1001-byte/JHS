@@ -6,6 +6,15 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const storageKey='JHS:dashboard:v1';
   let month=current, manualMonth=false, timer, editing='';
   let schoolScope='전체', schoolSearch='';
+  // Verified exception for this exact round, not a heuristic for other notices.
+  const scholarshipSources=[
+    'https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do',
+    'https://physics.jnu.ac.kr/bbs/physics/2140/1061383/artclView.do'
+  ];
+  const scholarshipOfficial='https://www.kosaf.go.kr/ko/notice.do?mode=view&naviParam=DN%2C08%2C01%2C00&seqNo=21508';
+  const scholarshipDeadline='2027-01-07T18:00:00+09:00', documentsDeadline='2027-01-14T18:00:00+09:00';
+  const deadlineState=()=>[scholarshipDeadline,documentsDeadline].map(s=>Number(new Date())>=Date.parse(s)).join(':');
+  let shownDeadlineState=deadlineState();
   let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
@@ -39,15 +48,15 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function home(){
     const accounts=state.finance, {total:cost,groups}=spending(state.spend,current);
-    const due=notices().filter(r=>r.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+    const due=schoolNotices().map(r=>({r,stage:nextDeadline(r)})).filter(x=>x.stage).sort((a,b)=>a.stage.sortKey.localeCompare(b.stage.sortKey));
     const nearest=due[0];
     const stamp=notice.checked?' · '+time(notice.checked):'';
     const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+balanceBasis(accounts):'첫 계좌 등록하기')+
       card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
       card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
-      card('school','가장 가까운 마감',nearest?shortDate(nearest.deadline):'확인된 마감 없음',nearest?nearest.title:'학사 공지 확인하기');
+      card('school','가장 가까운 마감',nearest?deadlineLabel(nearest.stage):'확인된 마감 없음',nearest?nearest.stage.action+' · '+nearest.r.title:'학사 공지 확인하기');
     return '<div class="grid">'+cards+'</div><div class="overview-panels"><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
-      (due.length?due.slice(0,3).map(r=>'<a class="agenda-item" href="'+esc(r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(r.deadline)+'">'+esc(shortDate(r.deadline))+'</time><span>'+dateBadge(r.deadline)+' '+esc(r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>신청 기한이 확인된 예정 공지가 없습니다.</p>')+
+      (due.length?due.slice(0,3).map(({r,stage})=>'<a class="agenda-item" href="'+esc(r.official||r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(stage.at||stage.date)+'">'+esc(deadlineLabel(stage))+'</time><span>'+dateBadge(stage.date)+' '+esc(stage.action+' · '+r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>확인된 예정 마감이 없습니다.</p>')+
       '<small>'+esc(status())+esc(stamp)+'</small></section><section><div class="section-head"><h2>이번 달 소비 상위 항목</h2><a href="#spend">전체 →</a></div>'+
       (groups.size?categoryBars(groups,3):empty('spend','이번 달에 기록한 구매·환불이 없습니다.','거래 입력'))+'</section></div>';
   }
@@ -60,6 +69,39 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const records=new Map(notice.items.map(r=>[r.url,r]));
     for(const edit of state.school) records.set(edit.url,{...records.get(edit.url),...edit});
     return [...records.values()];
+  }
+  function schoolNotices() {
+    const records=notices();
+    const candidates=records.filter(r=>scholarshipSources.includes(r.url));
+    // Keep a locally amended deadline rather than silently replacing it.
+    if(!candidates.length||candidates.some(r=>r.deadline!==scholarshipDeadline.slice(0,10)))return records;
+    const canonical=scholarshipSources.map(url=>candidates.find(r=>r.url===url)).find(Boolean);
+    return records.flatMap(r=>r===canonical?[{...r,kind:'장학',title:'2027학년도 1학기 국가장학금 1차 신청',
+      official:scholarshipOfficial, sourceUrls:candidates.map(c=>c.url),
+      stages:[
+        {action:'신청',at:scholarshipDeadline},
+        {action:'신청한 경우 · 서류·가구원 동의',at:documentsDeadline}
+      ]}]:candidates.includes(r)?[]:[r]);
+  }
+  function dateStages(r){
+    return r.stages?.map(s=>({...s,date:s.at.slice(0,10),sortKey:s.at}))||
+      (r.deadline?[{action:'신청',date:r.deadline,sortKey:r.deadline+'T23:59:59+09:00'}]:[]);
+  }
+  function past(stage){
+    return stage.at?Number(new Date())>=Date.parse(stage.at):stage.date<today;
+  }
+  function nextDeadline(r){return dateStages(r).find(s=>!past(s))}
+  function deadlineLabel(s){
+    return shortDate(s.date)+(s.at?' '+s.at.slice(11,16)+' (한국시간)':' · 시간 미확인');
+  }
+  function noticeDeadlines(r){
+    const stages=dateStages(r);
+    return stages.length?stages.map(s=>row(s.action+(past(s)?' 마감됨':' 마감'),deadlineLabel(s))).join(''):row('신청 마감','원문 확인 필요');
+  }
+  function noticeSources(r){
+    if(!r.official)return '';
+    return '<p><a href="'+esc(r.official)+'" target="_blank" rel="noreferrer">한국장학재단 원문 ↗</a>'+r.sourceUrls.map((url,i)=>
+      ' · <a href="'+esc(url)+'" target="_blank" rel="noreferrer">학과 공지 '+(i+1)+' ↗</a>').join('')+'</p>';
   }
   function editor(type) {
     const records=type==='school'?notices():state[type];
@@ -185,16 +227,16 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const scopes=['전체','학사','장학','마감 예정'];
   function filteredNotices(){
     const query=schoolSearch.trim().toLocaleLowerCase();
-    const records=notices().filter(r=>(schoolScope==='전체'||schoolScope===r.kind||
-      (schoolScope==='마감 예정'&&r.deadline>=today))&&[r.title,r.target,r.documents].some(value=>String(value||'').toLocaleLowerCase().includes(query)));
+    const records=schoolNotices().filter(r=>(schoolScope==='전체'||schoolScope===r.kind||
+      (schoolScope==='마감 예정'&&nextDeadline(r)))&&[r.title,r.target,r.documents].some(value=>String(value||'').toLocaleLowerCase().includes(query)));
     const number=r=>Number(r.url.split('/').at(-2))||0;
-    records.sort((a,b)=>schoolScope==='마감 예정'?a.deadline.localeCompare(b.deadline):number(b)-number(a));
+    records.sort((a,b)=>schoolScope==='마감 예정'?nextDeadline(a).sortKey.localeCompare(nextDeadline(b).sortKey):number(b)-number(a));
     return records;
   }
   function showNotices(){
     const rows=filteredNotices();
     view.querySelector('#notice-count').textContent=rows.length+'건';
-    view.querySelector('#notice-list').innerHTML=rows.length?rows.map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+' ↗</a></h3>'+row('신청 마감',r.deadline||'원문 확인 필요')+'<details><summary>대상·서류 확인</summary><dl>'+
+    view.querySelector('#notice-list').innerHTML=rows.length?rows.map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.official||r.url)+'">'+esc(r.title)+' ↗</a></h3>'+noticeDeadlines(r)+noticeSources(r)+'<details><summary>대상·서류 확인</summary><dl>'+
    [['신청 대상',r.target],['필요 서류',r.documents],['휴학생',r.leave],['군 복무자',r.military],['마감 근거',r.evidence],...(r.summary?[['AI 요약',r.summary]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></details></article>').join(''):'<p class="empty">조건에 맞는 공지가 없습니다.</p>';
     view.querySelectorAll('[data-scope]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scope===schoolScope)));
   }
@@ -217,6 +259,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
       (id==='qs'?researchEditor():editor(id))+(id==='spend'?recurring(true):'');
   }
   function render(){
+   shownDeadlineState=deadlineState();
    const {id,input}=route();
    const title=input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
    document.title=title+' · JHS';
@@ -249,7 +292,14 @@ export function mountDashboard({spending, subscriptions}, notice) {
     document.querySelector('#today').textContent=today.replaceAll('-','.');
     return true;
   }
-  function onReturn(){if(syncCalendar()&&!route().input)render()}
+  function onReturn(){
+    const dateChanged=syncCalendar(), clock=deadlineState(), cutoffChanged=clock!==shownDeadlineState;
+    const {id,input}=route();
+    if(input)return;
+    if(dateChanged||(cutoffChanged&&id==='home'))render();
+    else if(cutoffChanged&&id==='school')showNotices();
+    shownDeadlineState=clock;
+  }
   window.addEventListener('focus',onReturn);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')onReturn()});
   document.querySelector('#today').textContent=today.replaceAll('-','.');
