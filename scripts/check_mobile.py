@@ -10,6 +10,13 @@ def navigate(page, label):
     expect(page.get_by_role("heading", level=1, name=title, exact=True)).to_be_visible()
 
 
+def open_input(page, section):
+    navigate(page, section)
+    expect(page.locator("main form")).to_have_count(0)
+    page.get_by_role("link", name="피클 입력").click()
+    expect(page.get_by_role("heading", level=1, name="피클 입력")).to_be_visible()
+
+
 def enter(page, values, new=True):
     if new:
         page.locator("#edit-record").select_option("")
@@ -35,13 +42,14 @@ def check(page):
         navigate(page, label)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
-    navigate(page, "금융")
+    open_input(page, "금융")
     balances = {"name": "테스트 계좌", "date": "2026-12-01", "balance": "10000", "invest": "5000"}
     enter(page, balances)
     enter(page, balances)
+    navigate(page, "금융")
     expect(page.locator("main")).to_contain_text("50.0%")
 
-    navigate(page, "소비 현황")
+    open_input(page, "소비 현황")
     base = {"account": "내 카드", "merchant": "월간", "category": "문화", "amount": "2000"}
     for date, kind in [("2026-11-01", "구매"), ("2026-12-01", "구매"),
                        ("2026-12-02", "이체"), ("2026-12-02", "카드대금")]:
@@ -53,8 +61,7 @@ def check(page):
     expect(page.locator("main")).to_contain_text("2,000원")
     expect(page.locator("main")).to_contain_text("10,000원")
 
-    navigate(page, "QS 연구소")
-    page.locator("summary").click()
+    open_input(page, "QS 연구소")
     fields = {"strategy": "테스트", "date": "2026-12-04", "start": "2026-11-01",
               "end": "2026-11-30", "result": "비교 진행"}
     for name, value in fields.items():
@@ -63,14 +70,28 @@ def check(page):
     navigate(page, "홈")
     page.reload()
     expect(page.locator("main")).to_contain_text("검증 완료")
-    navigate(page, "행정·학사")
+    open_input(page, "행정·학사")
     enter(page, {"title": "테스트 공지", "url": "https://physics.jnu.ac.kr/example",
                  "deadline": "2026-12-06", "evidence": "모의 신청 기한"})
     enter(page, {"title": "수정한 테스트 공지"}, new=False)
     page.reload()
+    navigate(page, "행정·학사")
     expect(page.get_by_role("link", name="수정한 테스트 공지 ↗")).to_have_count(1)
     navigate(page, "홈")
     expect(page.locator("main")).to_contain_text("수정한 테스트 공지")
+    for width in (320, 360, 430, 768, 1024, 1440):
+        page.set_viewport_size({"width": width, "height": 850})
+        navigate(page, "홈")
+        cards = [card.bounding_box() for card in page.locator(".card").all()]
+        assert len({round(card["x"]) for card in cards}) == (4 if width >= 1024 else 2)
+        assert max(card["height"] for card in cards) - min(card["height"] for card in cards) <= 1
+        for area in ("금융", "소비 현황", "QS 연구소", "행정·학사"):
+            navigate(page, area)
+            expect(page.locator("main form")).to_have_count(0)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,area)
+            page.get_by_role("link", name="피클 입력").click()
+            expect(page.get_by_role("heading", level=1, name="피클 입력")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,area,"input")
     assert not errors, errors
 
 

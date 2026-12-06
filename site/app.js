@@ -12,7 +12,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function money(n){return n.toLocaleString('ko-KR')+'원'}
   function time(s){return s?new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'기록 없음'}
   function row(k,v){return '<div class="row"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>'}
-  function card(id,k,v,detail){return '<a class="card" href="#'+id+'">'+esc(k)+'<strong>'+esc(v)+'</strong><small>'+esc(detail)+'</small></a>'}
+  function card(id,k,v,detail){return '<a class="card card-'+id+'" href="#'+id+'"><span class="card-title">'+esc(k)+'<i aria-hidden="true">↗</i></span><strong>'+esc(v)+'</strong><small>'+esc(detail)+'</small></a>'}
   function status(){
    if(notice.status==='ok')return notice.new?'확인 완료 · 새 공지 '+notice.new+'건':'확인 완료 · 새 공지 없음';
    if(notice.status==='seed')return '초기 원문 확인 · 자동 수집 전';
@@ -20,13 +20,19 @@ export function mountDashboard({spending, subscriptions}, notice) {
    return '조회 실패'+(notice.failed?.length?' · '+notice.failed.join(', '):'');
   }
   function home(){
-   const accounts=state.finance,cost=spending(state.spend,current).total;
-   const due=notices().filter(r=>r.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline))[0];
-   return '<div class="grid">'+card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'계좌 잔액 입력',accounts.length?'계좌별 최신 잔액 · 최근 기준일 '+accounts.map(r=>r.date).sort().at(-1):'이 기기에 연결된 계좌가 없습니다')+
-   card('spend','이번 달 지출',cost===null?'거래 입력':money(cost),current+' · '+(cost===null?'거래 자료 없음':'저장 시각 '+time(state.spendTime)))+
-   card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 자료 연결하기')+
-   card('school','가장 가까운 학사 마감',due?.deadline||'마감 공지 확인',due?due.title+' · '+status():status())+'</div>';
+    const accounts=state.finance,cost=spending(state.spend,current).total;
+    const due=notices().filter(r=>r.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+    const nearest=due[0];
+    const stamp=notice.checked?' · '+time(notice.checked):'';
+    const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+accounts.map(r=>r.date).sort().at(-1):'첫 계좌 등록하기')+
+      card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
+      card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
+      card('school','가장 가까운 마감',nearest?shortDate(nearest.deadline):'확인된 마감 없음',nearest?nearest.title:'학사 공지 확인하기');
+    return '<div class="grid">'+cards+'</div><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
+      (due.length?due.slice(0,3).map(r=>'<a class="agenda-item" href="'+esc(r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(r.deadline)+'">'+esc(shortDate(r.deadline))+'</time><span>'+esc(r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>신청 기한이 확인된 예정 공지가 없습니다.</p>')+
+      '<small>'+esc(status())+esc(stamp)+'</small></section>';
   }
+  function shortDate(iso){return Number(iso.slice(5,7))+'월 '+Number(iso.slice(8,10))+'일'}
   function field(name,label,value='',type='text',required=true) {
     const numeric=type==='number'?' min="0" step="1" inputmode="numeric"':'';
     return '<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'"'+numeric+(required?' required':'')+'></label>';
@@ -63,7 +69,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
         field('documents','필요 서류',r.documents,'text',false)+field('leave','휴학생 관련 원문 근거',r.leave,'text',false)+
         field('military','군 복무자 관련 원문 근거',r.military,'text',false);
     }
-    return '<section><h2>'+title+' 입력·수정</h2><p>여기에 입력한 내용은 현재 브라우저에 저장됩니다.</p>'+
+    return '<section><h2>'+title+' 입력·수정</h2>'+
       '<label>편집할 항목<select id="edit-record"><option value="">새로 입력</option>'+options+'</select></label>'+
       '<form id="entry-form">'+fields+'<button>'+title+' 저장</button></form></section>';
   }
@@ -113,37 +119,74 @@ export function mountDashboard({spending, subscriptions}, notice) {
       }catch(error){message(error.message)}
     };
   }
+  function empty(section,text,action) {
+    return '<div class="empty"><p>'+text+'</p><a class="text-link" href="#pickle/'+section+'">'+action+' →</a></div>';
+  }
   function finance(){
-   const rows=state.finance,total=rows.reduce((n,r)=>n+r.balance,0),invest=rows.reduce((n,r)=>n+r.invest,0);
-   return '<section><h2>계좌 잔액</h2>'+(rows.length?row('총자산',money(total))+row('투자 자산',money(invest)+' · '+(total?(100*invest/total).toFixed(1)+'%':'비중 산출 불가'))+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join(''):'<p>등록한 계좌가 없습니다.</p>')+'</section>'+editor('finance');
+    const rows=state.finance;
+    if(!rows.length)return '<section><h2>계좌 잔액</h2>'+empty('finance','등록된 계좌가 없습니다.','첫 계좌 입력')+'</section>';
+    const total=rows.reduce((sum,r)=>sum+r.balance,0);
+    const invest=rows.reduce((sum,r)=>sum+r.invest,0);
+    return '<div class="columns"><section><h2>자산 구성</h2>'+row('총자산',money(total))+
+      row('투자평가액',money(invest))+row('투자 비중',total?(100*invest/total).toFixed(1)+'%':'산출 전')+
+      '</section><section><h2>계좌별 잔액</h2>'+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join('')+'</section></div>';
+  }
+  function recurring(manage=false) {
+    const subs=subscriptions(state.spend,state.confirmed);
+    if(manage&&!subs.length)return '';
+    return '<section><h2>정기 구독</h2>'+(subs.length?subs.map((s,i)=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
+      row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+row('다음 결제일 · 추정',s.next)+
+      (manage?'<button data-sub="'+i+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join(''):
+      '<p class="muted">같은 계좌에서 매달 반복되는 결제가 확인되면 표시됩니다.</p>')+'</section>';
   }
   function spend(){
-   const {total,groups,selected}=spending(state.spend,month);
-   const subs=subscriptions(state.spend,state.confirmed);
-   return '<section><h2>월별 지출</h2><label>조회 월 <input type="month" id="month" value="'+month+'"></label>'+
-   (total===null?'<p>이 달의 거래 자료가 없습니다.</p>':row('순지출',money(total))+[...groups].sort((a,b)=>b[1]-a[1]).map(([k,n])=>row(k,money(n))).join('')+
-   '<details><summary>거래 내역 '+selected.length+'건</summary>'+selected.map(r=>row(r.date+' · '+r.merchant,r.type+' '+money(r.amount))).join('')+'</details>')+
-   '</section><section><h2>정기 구독</h2>'+(subs.length?subs.map((s,i)=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+row('다음 결제일 · 추정',s.next)+'<button data-sub="'+i+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button></article>').join(''):'<p>반복 결제 후보가 없습니다. 같은 계좌·거래처·금액의 월간 결제를 비교합니다.</p>')+'</section>'+editor('spend');
+    const {total,groups,selected}=spending(state.spend,month);
+    return '<div class="columns"><section><div class="section-head"><h2>월별 지출</h2><input aria-label="조회 월" type="month" id="month" value="'+month+'"></div>'+
+      (total===null?empty('spend','이 달의 거래 자료가 없습니다.','거래 입력'):row('순지출',money(total))+
+      [...groups].sort((a,b)=>b[1]-a[1]).map(([k,n])=>row(k,money(n))).join('')+
+      '<details><summary>거래 내역 '+selected.length+'건</summary>'+selected.map(r=>row(r.date+' · '+r.merchant,r.type+' '+money(r.amount))).join('')+'</details>')+
+      '</section>'+recurring()+'</div>';
   }
   const archive='https://chatgpt.com/library?file_id=libfile_fde3_f-f8a05a436cd88191be174ae732f94016_06d7b38a84108191a50c151f7542ee1f&account_id=personal';
   function qs(){
    const q=state.qs;
    return '<section><h2>'+esc(q?.status||'연구 자료 연결 전')+'</h2>'+(q?row('확정 전략',q.strategy)+row('검증일',q.date)+row('검증 기간',q.start+' ~ '+q.end)+row('후보 비교',q.result):'<p>확정 전략과 검증 기록을 연결하면 홈에 최근 상태가 표시됩니다.</p>')+
-   '<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a></section><details><summary>검증 기록 입력·수정 (이 브라우저에 저장)</summary><form id="research">'+
+   '<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a></section>';
+  }
+  function researchEditor(){
+   const q=state.qs;
+   return '<section><h2>검증 기록 입력·수정</h2><form id="research">'+
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
-   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></details>';
+   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></section>';
   }
   function school(){
-   return '<section><h2>'+esc(status())+'</h2><p>최근 조회 '+esc(time(notice.checked))+'<br>전체 게시판 최근 성공 '+esc(time(notice.success))+'</p><a href="https://physics.jnu.ac.kr/physics/13131/subview.do">학과 공지 ↗</a> · <a href="https://physics.jnu.ac.kr/physics/13135/subview.do">장학안내 ↗</a></section>'+editor('school')+'<section><h2>학사·장학 공지</h2>'+
+   return '<section><h2>'+esc(status())+'</h2><p>최근 조회 '+esc(time(notice.checked))+'<br>전체 게시판 최근 성공 '+esc(time(notice.success))+'</p><a href="https://physics.jnu.ac.kr/physics/13131/subview.do">학과 공지 ↗</a> · <a href="https://physics.jnu.ac.kr/physics/13135/subview.do">장학안내 ↗</a></section><section><h2>학사·장학 공지</h2>'+
    notices().sort((a,b)=>Number(b.url.split('/').at(-2))-Number(a.url.split('/').at(-2))).map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+' ↗</a></h3>'+row('신청 마감',r.deadline||'원문 확인 필요')+'<details><summary>대상·서류 확인</summary><dl>'+
    [['신청 대상',r.target],['필요 서류',r.documents],['휴학생',r.leave],['군 복무자',r.military],['마감 근거',r.evidence],...(r.summary?[['AI 요약',r.summary]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></details></article>').join('')+'</section>';
   }
+  const areas=['finance','spend','qs','school'];
+  function route(){
+    const [page,area]=location.hash.slice(1).split('/');
+    if(page==='pickle')return {input:true,id:areas.includes(area)?area:'finance'};
+    return {input:false,id:Object.hasOwn(labels,page)?page:'home'};
+  }
+  function inputView(id){
+    const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
+    return '<div class="input-head"><p>이 브라우저에서 저장하면 대시보드에 반영됩니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
+      '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
+      (id==='qs'?researchEditor():editor(id))+(id==='spend'?recurring(true):'');
+  }
   function render(){
-   const id=Object.hasOwn(labels,location.hash.slice(1))?location.hash.slice(1):'home';
-   document.title=labels[id]+' · JHS';
-   nav.innerHTML=Object.entries(labels).map(([k,v])=>'<a href="#'+k+'"'+(id===k?' aria-current="page"':'')+'>'+v+'</a>').join('');
-   view.innerHTML='<h1>'+(id==='home'?'오늘의 현황':labels[id])+'</h1>'+({home,finance,spend,qs,school}[id])();
-   bindEditor(id);
+   const {id,input}=route();
+   const title=input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
+   document.title=title+' · JHS';
+   nav.innerHTML=Object.entries(labels).map(([k,v])=>'<a href="#'+k+'"'+(!input&&id===k?' aria-current="page"':'')+'>'+v+'</a>').join('');
+   const trigger=document.querySelector('#pickle-trigger');
+   trigger.href='#pickle/'+(id==='home'?'finance':id);
+   trigger.toggleAttribute('data-active',input);
+   view.classList.toggle('editing',input);
+   view.innerHTML='<div class="page-title"><h1>'+title+'</h1></div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
+   if(input)bindEditor(id);
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;render()};
    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];
@@ -154,6 +197,11 @@ export function mountDashboard({spending, subscriptions}, notice) {
    try{save({...state,qs:q});render();message('검증 기록을 연결했습니다.')}catch{message('저장 공간을 확인하세요.')}};
   }
   document.querySelector('#today').textContent=today.replaceAll('-','.');
+  window.addEventListener('storage',event=>{
+    if(event.key!==storageKey||!event.newValue)return;
+    Object.assign(state,JSON.parse(event.newValue));
+    if(!route().input)render();
+  });
   window.addEventListener('hashchange',()=>{editing='';render();window.scrollTo(0,0)});
   render();
 }

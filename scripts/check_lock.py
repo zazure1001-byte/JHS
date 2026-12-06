@@ -14,7 +14,7 @@ with TemporaryDirectory(dir=ROOT) as tmp:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome')
         page = browser.new_page(viewport={'width': 360, 'height': 800}, is_mobile=True)
-        page.goto(f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#school')
+        page.goto(f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school')
         expect(page.locator('nav')).to_have_count(0)
         page.get_by_label('입장 비밀번호').fill('incorrect')
         page.get_by_role('button').click()
