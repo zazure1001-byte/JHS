@@ -68,12 +68,12 @@ export function mountDashboard({spending, subscriptions}, notice) {
     return dates.length===1&&accounts.every(r=>r.date===dates[0])?'잔액 기준 '+dates[0]:'계좌별 기준일 다름';
   }
   function home(){
-    const accounts=state.finance, {total:cost,groups}=spending(state.spend,current);
+    const accounts=state.finance, {total:cost,groups,selected}=spending(state.spend,current);
     const due=schoolNotices().map(r=>({r,stage:nextDeadline(r)})).filter(x=>x.stage).sort((a,b)=>a.stage.sortKey.localeCompare(b.stage.sortKey));
     const nearest=due[0];
     const stamp=notice.checked?' · '+time(notice.checked):'';
     const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+balanceBasis(accounts):'첫 계좌 등록하기')+
-      card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
+      card('spend','이번 달 지출',cost===null?'구매·환불 미입력':money(cost),cost===null?(selected.length?'이체·카드대금·수입은 제외':'거래 내역 입력하기'):current+' 기준')+
       card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
       card('school','가장 가까운 마감',nearest?deadlineLabel(nearest.stage):'확인된 마감 없음',nearest?nearest.stage.action+' · '+nearest.r.title:'학사 공지 확인하기');
     return '<div class="grid">'+cards+'</div><div class="overview-panels"><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
@@ -264,9 +264,9 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function spend(){
     const {total,groups,selected}=spending(state.spend,month);
     return '<div class="columns"><section><div class="section-head"><h2>월별 지출</h2><input aria-label="조회 월" type="month" id="month" value="'+month+'"></div>'+
-      (total===null?empty('spend','이 달의 거래 자료가 없습니다.','거래 입력'):row('순지출',money(total))+
-      categoryBars(groups)+
-      '<details><summary>거래 내역 '+selected.length+'건</summary>'+selected.map(r=>row(r.date+' · '+r.merchant,r.type+' '+money(r.amount))).join('')+'</details>')+
+      (total===null?empty('spend',selected.length?'이 달의 구매·환불 기록이 없습니다. 이체·카드대금·수입은 순지출에 포함하지 않습니다.':'이 달의 거래 자료가 없습니다.','거래 입력'):
+        row('순지출',money(total))+'<p class="muted">구매 금액에서 환불을 뺀 값입니다. 이체·카드대금·수입은 제외합니다.</p>'+categoryBars(groups))+
+      (selected.length?'<details><summary>거래 내역 '+selected.length+'건</summary>'+selected.map(r=>row(r.date+' · '+r.merchant,r.type+' '+money(r.amount))).join('')+'</details>':'')+
       '</section>'+recurring()+'</div>';
   }
   const archive='https://chatgpt.com/library?file_id=libfile_fde3_f-f8a05a436cd88191be174ae732f94016_06d7b38a84108191a50c151f7542ee1f&account_id=personal';
