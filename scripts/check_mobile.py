@@ -10,13 +10,18 @@ def navigate(page, label):
     expect(page.get_by_role("heading", level=1, name=title, exact=True)).to_be_visible()
 
 
-def import_csv(page, data):
-    # Clear the previous status so repeated imports must produce a fresh success.
-    page.evaluate("document.querySelector('#message').textContent = ''")
-    page.locator("#csv").set_input_files({
-        "name": "fixture.csv", "mimeType": "text/csv", "buffer": data.encode()
-    })
-    expect(page.get_by_role("status")).to_have_text("명세서를 반영했습니다.")
+def enter(page, values, new=True):
+    if new:
+        page.locator("#edit-record").select_option("")
+    form = page.locator("#entry-form")
+    for name, value in values.items():
+        control = form.locator(f'[name="{name}"]')
+        if name == "type":
+            control.select_option(value)
+        else:
+            control.fill(value)
+    form.get_by_role("button").click()
+    expect(page.get_by_role("status")).to_have_text("저장했습니다.")
 
 
 def check(page):
@@ -31,19 +36,17 @@ def check(page):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     navigate(page, "금융")
-    balances = "계좌ID,계좌명,기준일,잔액,투자평가액\nA,모의계좌,2026-12-01,10000,5000"
-    import_csv(page, balances)
-    import_csv(page, balances)
+    balances = {"name": "테스트 계좌", "date": "2026-12-01", "balance": "10000", "invest": "5000"}
+    enter(page, balances)
+    enter(page, balances)
     expect(page.locator("main")).to_contain_text("50.0%")
 
     navigate(page, "소비 현황")
-    import_csv(page, "\n".join([
-        "계좌ID,거래ID,거래일,유형,거래처,항목,금액",
-        "A,1,2026-11-01,구매,월간,문화,2000",
-        "A,2,2026-12-01,구매,월간,문화,2000",
-        "A,3,2026-12-02,이체,은행,제외,5000",
-        "A,4,2026-12-02,카드대금,카드,제외,2000",
-    ]))
+    base = {"account": "내 카드", "merchant": "월간", "category": "문화", "amount": "2000"}
+    for date, kind in [("2026-11-01", "구매"), ("2026-12-01", "구매"),
+                       ("2026-12-02", "이체"), ("2026-12-02", "카드대금")]:
+        enter(page, dict(base, date=date, type=kind))
+    enter(page, {"amount": "3000"}, new=False)
     page.get_by_role("button", name="내 구독으로 확인").click()
     expect(page.locator("main")).to_contain_text("확인한 구독")
     navigate(page, "홈")
@@ -60,6 +63,14 @@ def check(page):
     navigate(page, "홈")
     page.reload()
     expect(page.locator("main")).to_contain_text("검증 완료")
+    navigate(page, "행정·학사")
+    enter(page, {"title": "테스트 공지", "url": "https://physics.jnu.ac.kr/example",
+                 "deadline": "2026-12-06", "evidence": "모의 신청 기한"})
+    enter(page, {"title": "수정한 테스트 공지"}, new=False)
+    page.reload()
+    expect(page.get_by_role("link", name="수정한 테스트 공지 ↗")).to_have_count(1)
+    navigate(page, "홈")
+    expect(page.locator("main")).to_contain_text("수정한 테스트 공지")
     assert not errors, errors
 
 
