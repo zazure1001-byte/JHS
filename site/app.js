@@ -256,10 +256,42 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function recurring(manage=false) {
     const subs=subscriptions(state.spend,state.confirmed);
     if(manage&&!subs.length)return '';
-    return '<section><h2>정기 구독</h2>'+(subs.length?subs.map((s,i)=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
+    return '<section><h2>정기 구독</h2>'+(subs.length?subs.map(s=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
       row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+row('다음 결제일 · 추정',s.next)+
-      (manage?'<button data-sub="'+i+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join(''):
+      (manage?'<button type="button" data-sub="'+esc(s.key)+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join(''):
       '<p class="muted">같은 계좌에서 매달 반복되는 결제가 확인되면 표시됩니다.</p>')+'</section>';
+  }
+  function bindSubscriptions(){
+    const visible=new Map(subscriptions(state.spend,state.confirmed).map(s=>[s.key,s]));
+    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{
+      const key=btn.dataset.sub;
+      try{
+        const latest=readState();
+        const current=subscriptions(latest.spend,latest.confirmed).find(s=>s.key===key);
+        const previous=visible.get(key);
+        if(!previous||!current||!sameRecord(previous,current)){
+          state=latest;
+          refreshSubscriptions(btn,key);
+          message('정기 구독 목록이 바뀌었습니다. 최신 내용을 확인해 주세요.');
+          return;
+        }
+        const confirmed=current.confirmed?latest.confirmed.filter(k=>k!==key):[...latest.confirmed,key];
+        save({...latest,confirmed});
+        refreshSubscriptions(btn,key);
+        message(current.confirmed?'구독 확인을 해제했습니다.':'내 구독으로 확인했습니다.');
+      }catch(error){message(error.message||'저장 공간을 확인하세요.')}
+    });
+  }
+  function refreshSubscriptions(button,key){
+    const manager=view.querySelector('#subscription-manager');
+    if(!manager)return;
+    const hadFocus=document.activeElement===button;
+    manager.innerHTML=recurring(true);
+    bindSubscriptions();
+    if(hadFocus){
+      const next=[...manager.querySelectorAll('[data-sub]')].find(btn=>btn.dataset.sub===key);
+      if(next)next.focus();
+    }
   }
   function spend(){
     const {total,groups,selected}=spending(state.spend,month);
@@ -313,7 +345,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
     return '<div class="input-head"><p>이 브라우저에만 저장됩니다. 다른 기기나 피클의 별도 브라우저에는 동기화되지 않습니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
       '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
-      (id==='qs'?researchEditor():editor(id))+(id==='spend'?recurring(true):'');
+      (id==='qs'?researchEditor():editor(id))+(id==='spend'?'<div id="subscription-manager">'+recurring(true)+'</div>':'');
   }
   function render(){
    shownDeadlineState=deadlineState();
@@ -334,8 +366,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
    if(input)bindEditor(id);
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;manualMonth=month!==current;render()};
-   view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];
-   try{save({...state,confirmed:s.confirmed?state.confirmed.filter(k=>k!==s.key):[...state.confirmed,s.key]});render()}catch{message('저장 공간을 확인하세요.')}});
+   if(input&&id==='spend')bindSubscriptions();
    const form=document.querySelector('#research');
    const beforeQS=state.qs;
    if(form)form.onsubmit=e=>{e.preventDefault();formFeedback();const q=Object.fromEntries(new FormData(form));
