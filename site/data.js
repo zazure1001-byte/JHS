@@ -55,13 +55,14 @@ export function merge(old,source,type){
 }
 export function spending(rows,month){
  const selected=rows.filter(r=>r.date.startsWith(month)),groups=new Map();
- let total=0;
+ let total=0, included=0;
  for(const r of selected){
   if(!['구매','환불'].includes(r.type))continue;
+  included++;
   const value=r.type==='구매'?r.amount:-r.amount;
   total+=value;groups.set(r.category,(groups.get(r.category)||0)+value);
  }
- return {total:selected.length?total:null,groups,selected};
+ return {total:included?total:null,groups,selected};
 }
 export function subscriptions(rows,confirmed){
  const groups=new Map(),out=[];
