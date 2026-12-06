@@ -1,0 +1,63 @@
+name: JHS dashboard
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 22 * * *'
+  push:
+    branches: [main]
+    paths: ['site/**', 'scripts/**', '.github/workflows/dashboard.yml']
+concurrency:
+  group: jhs-dashboard
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  collect:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      collected: ${{ steps.fetch.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install lxml==5.4.0
+      - id: fetch
+        continue-on-error: true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python scripts/collect.py
+      - name: Preserve public snapshot
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- site/notices.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh public university notices"
+            git push
+          fi
+      - name: Stage only public assets
+        run: |
+          mkdir public
+          cp site/{index.html,app.js,data.js,style.css,notices.json} public/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: collect
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
+      - if: needs.collect.outputs.collected == 'failure'
+        run: exit 1
