@@ -208,3 +208,44 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  globalThis.FormData=PreviousFormData;
  console.log('15 checks passed: duplicate warning, persistent draft, explicit separate purchase, refund distinction and fresh confirmation.');
 }
+
+{
+ const source=await readFile(new URL('../site/data.js',import.meta.url));
+ const model=await import('data:text/javascript;base64,'+source.toString('base64'));
+ const purchase={date:'2026-12-02',merchant:'테스트 매장',category:'생활',amount:17000,type:'구매'};
+ const refund={...purchase,date:'2026-12-04',type:'환불'};
+ const payment={...purchase,merchant:'테스트 카드사',type:'카드대금'};
+ const transfer={...purchase,type:'이체'};
+ const salary={...purchase,type:'수입'};
+ const excluded=[payment,transfer,salary];
+ assert.equal(model.spending(excluded,'2026-12').total,null,'non-spending-only month is not a verified zero');
+ assert.equal(model.spending(excluded,'2026-12').selected.length,3);
+ assert.equal(model.spending([],'2026-12').total,null);
+ assert.equal(model.spending([purchase,...excluded],'2026-12').total,17000);
+ assert.equal(model.spending([purchase,refund,...excluded],'2026-12').total,0);
+ assert.equal(model.spending([refund],'2026-12').total,-17000);
+ assert.equal(model.spending([{...purchase,date:'2026-11-30'},...excluded],'2026-12').total,null);
+ const wrap=route=>rows=>{
+   const els={},node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:()=>null,querySelectorAll:()=>[],toggleAttribute(){}});
+   globalThis.document={addEventListener(){},querySelector:k=>k==='#research'?null:(els[k]??=node())};
+   globalThis.window={addEventListener(){},scrollTo(){}};
+   globalThis.localStorage={getItem:()=>JSON.stringify({spend:rows})};
+   globalThis.location={hash:route};
+   const RealDate=Date;
+   globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:['2026-12-06T19:15:00Z']));}};
+   try{after.mountDashboard(model,{status:'ok',items:[]});return els['#view'].innerHTML}
+   finally{globalThis.Date=RealDate}
+ };
+ const show=wrap('#spend'),home=wrap('#home');
+ const noSpend=show(excluded);
+ assert.match(noSpend,/구매·환불 기록이 없습니다/);
+ assert.match(noSpend,/거래 내역 3건/);
+ assert.match(noSpend,/카드대금 17,000원/);
+ assert.doesNotMatch(noSpend,/순지출<\/span><b>0원/);
+ assert.match(home(excluded),/구매·환불 미입력/);
+ assert.match(show([purchase,refund]),/순지출<\/span><b>0원/);
+ assert.match(show([refund]),/순지출<\/span><b>-17,000원/);
+ assert.match(show([]),/이 달의 거래 자료가 없습니다/);
+ assert.doesNotMatch(show([]),/거래 내역 0건/);
+ console.log('16 checks passed: no purchases vs true zero, refunds, settlements, transfers, income and visible history.');
+}
