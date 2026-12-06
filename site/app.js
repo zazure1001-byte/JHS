@@ -124,6 +124,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
     return '<p><a href="'+esc(r.official)+'" target="_blank" rel="noreferrer">한국장학재단 원문 ↗</a>'+r.sourceUrls.map((url,i)=>
       ' · <a href="'+esc(url)+'" target="_blank" rel="noreferrer">학과 공지 '+(i+1)+' ↗</a>').join('')+'</p>';
   }
+  function spendIdentity(r){
+    const text=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ko-KR');
+    return [r.date,r.type,text(r.account),text(r.merchant),r.amount];
+  }
   function editor(type) {
     const records=type==='school'?notices():state[type];
     const key=r=>type==='school'?r.url:r.key;
@@ -153,7 +157,8 @@ export function mountDashboard({spending, subscriptions}, notice) {
     }
     return '<section><h2>'+title+' 입력·수정</h2>'+
       '<label>편집할 항목<select id="edit-record"><option value="">새로 입력</option>'+options+'</select></label>'+
-      '<form id="entry-form">'+fields+feedback+'<button>'+title+' 저장</button></form></section>';
+      '<form id="entry-form">'+fields+feedback+'<button type="submit">'+title+' 저장</button>'+
+      (type==='spend'?'<button type="submit" id="confirm-duplicate" aria-describedby="form-feedback" hidden>별개 거래로 저장</button>':'')+'</form></section>';
   }
   function bindEditor(type) {
     const form=view.querySelector('#entry-form');
@@ -161,8 +166,18 @@ export function mountDashboard({spending, subscriptions}, notice) {
     view.querySelector('#edit-record').onchange=e=>{editing=e.target.value;render()};
     const before=state[type], selected=editing;
     const getKey=r=>type==='school'?r.url:r.key;
+    const duplicate=type==='spend'?view.querySelector('#confirm-duplicate'):null;
+    let pendingDuplicate=null;
+    if(duplicate)form.oninput=()=>{
+      if(pendingDuplicate===null)return;
+      pendingDuplicate=null;duplicate.hidden=true;formFeedback();
+    };
     form.onsubmit=e=>{
       e.preventDefault();
+      const requestedDuplicate=duplicate&&e.submitter===duplicate;
+      const approved=requestedDuplicate?pendingDuplicate:null;
+      pendingDuplicate=null;
+      if(duplicate)duplicate.hidden=true;
       formFeedback();
       const data=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
       try {
@@ -201,6 +216,17 @@ export function mountDashboard({spending, subscriptions}, notice) {
         } else {
           data.amount=Number(data.amount);
           if(!Number.isSafeInteger(data.amount))throw Error('정수 금액을 확인하세요.');
+          if(index<0){
+            const identity=spendIdentity(data);
+            const matches=items.filter(r=>sameRecord(spendIdentity(r),identity));
+            const fingerprint=JSON.stringify([data,matches.map(r=>r.key).sort()]);
+            if(matches.length&&approved!==fingerprint){
+              pendingDuplicate=fingerprint;duplicate.hidden=false;
+              formFeedback(Error('거래일·계좌·유형·거래처·금액이 같은 기록이 '+matches.length+'건 있습니다. 실제로 다른 거래라면 “별개 거래로 저장”을 누르세요.'));
+              return;
+            }
+            if(requestedDuplicate&&!matches.length)throw Error('같은 거래가 더 이상 없습니다. 내용을 확인하고 거래 저장을 눌러 주세요.');
+          }
           record={...data,key:items[index]?.key||crypto.randomUUID()};
         }
         if(index<0)items.push(record);else items[index]=record;
