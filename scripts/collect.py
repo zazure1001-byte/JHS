@@ -80,7 +80,9 @@ def collect_board(kind, board):
     results = {}
     for url, title in posts.items():
         detail = read(url)
-        body = detail.xpath("//*[contains(concat(' ',normalize-space(@class),' '),' artclView ')]")
+        body = detail.xpath("//*[contains(concat(' ',normalize-space(@class),' '),' view-con ')]")
+        if not body:
+            body = detail.xpath("//*[contains(concat(' ',normalize-space(@class),' '),' artclView ')]")
         if not body:
             raise ValueError("Article layout changed: " + str([c for c in detail.xpath("//@class") if "view" in c.lower() or "artcl" in c.lower()][-30:]))
         for br in body[0].xpath(".//br"):
@@ -88,14 +90,14 @@ def collect_board(kind, board):
         for el in body[0].xpath(".//p|.//div|.//tr|.//li"):
             el.tail = "\n" + (el.tail or "")
         lines = [" ".join(l.split()) for l in body[0].text_content().splitlines() if l.strip()]
-        if not lines:
+        if not lines and not body[0].xpath(".//img") and not detail.xpath("//*[contains(@class,'view-file')]//a"):
             raise ValueError("Empty article")
         due, evidence = deadline(lines)
         record = {"url": url, "kind": kind, "title": title, "deadline": due, "evidence": evidence,
                   "target": field(lines, r"(?:신청|지원|선발)\s*대상"), "documents": field(lines, r"(?:필요|구비|제출)\s*서류")}
         for prop, term in [("leave", "휴학생"), ("military", "군 복무자")]:
             record[prop] = next((l[:220] for l in lines if re.search(term.replace(" ", r"\s*")+r"(?:도|은|는|의 경우)?\s*(?:신청|지원)\s*(?:가능|불가)", l)), UNKNOWN)
-        record["summary"] = summary(lines)
+        record["summary"] = summary(lines) if lines else ""
         results[url] = record
     return results
 
