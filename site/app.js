@@ -1,9 +1,10 @@
 export function mountDashboard({spending, subscriptions}, notice) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
-  const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
-  let month=current, timer, editing='';
+  const dateInSeoul=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+  let today=dateInSeoul(),current=today.slice(0,7);
+  const storageKey='JHS:dashboard:v1';
+  let month=current, manualMonth=false, timer, editing='';
   let schoolScope='전체', schoolSearch='';
   let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
@@ -131,7 +132,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
         }
         if(index<0)items.push(record);else items[index]=record;
         save({...state,[type]:items,[type+'Time']:new Date().toISOString()});
-        if(type==='spend')month=data.date.slice(0,7);
+        if(type==='spend'){month=data.date.slice(0,7);manualMonth=month!==current;}
         editing=type==='school'?record.url:record.key;
         render();message('저장했습니다.');
       }catch(error){message(error.message)}
@@ -232,7 +233,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
    }
    if(input)bindEditor(id);
    const picker=document.querySelector('#month');
-   if(picker)picker.onchange=()=>{month=picker.value||current;render()};
+   if(picker)picker.onchange=()=>{month=picker.value||current;manualMonth=month!==current;render()};
    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];
    try{save({...state,confirmed:s.confirmed?state.confirmed.filter(k=>k!==s.key):[...state.confirmed,s.key]});render()}catch{message('저장 공간을 확인하세요.')}});
    const form=document.querySelector('#research');
@@ -240,12 +241,23 @@ export function mountDashboard({spending, subscriptions}, notice) {
    if(q.start>q.end||q.end>q.date||q.date>today){message('검증 기간과 검증일 순서를 확인하세요.');return}
    try{save({...state,qs:q});render();message('검증 기록을 연결했습니다.')}catch{message('저장 공간을 확인하세요.')}};
   }
+  function syncCalendar(){
+    const next=dateInSeoul();
+    if(next===today)return false;
+    today=next;current=today.slice(0,7);
+    if(!manualMonth)month=current;
+    document.querySelector('#today').textContent=today.replaceAll('-','.');
+    return true;
+  }
+  function onReturn(){if(syncCalendar()&&!route().input)render()}
+  window.addEventListener('focus',onReturn);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')onReturn()});
   document.querySelector('#today').textContent=today.replaceAll('-','.');
   window.addEventListener('storage',event=>{
     if(event.key!==storageKey||!event.newValue)return;
     Object.assign(state,JSON.parse(event.newValue));
     if(!route().input)render();
   });
-  window.addEventListener('hashchange',()=>{editing='';render();window.scrollTo(0,0)});
+  window.addEventListener('hashchange',()=>{editing='';syncCalendar();render();window.scrollTo(0,0)});
   render();
 }
