@@ -281,3 +281,51 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  assert.equal(focus.length,readFocus,'background refresh never explicitly takes focus');
  console.log('11 checks passed: heading focus for navigation and Back, no focus change on mount or background refresh.');
 }
+
+{
+ const src=await readFile(new URL('../site/data.js',import.meta.url));
+ const model=await import('data:text/javascript;base64,'+src.toString('base64'));
+ const pair=name=>['2026-11-15','2026-12-15'].map((date,i)=>({key:name+i,date,account:'합성 카드',merchant:name,category:'기타',type:'구매',amount:10000}));
+ const fixtures=[...pair('A'),...pair('B')], more=[...fixtures,...pair('C')];
+ const keyA=model.subscriptions(fixtures,[])[0].key;
+ const keyB=model.subscriptions(fixtures,[])[1].key;
+ const run=change=>{
+   const events={}, els={}, inner={}, buttons=[];
+   const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+   const view=node(), manager=node();
+   inner['#subscription-manager']=manager;
+   view.querySelectorAll=sel=>sel==='[data-sub]'?buttons:[];
+   globalThis.document={addEventListener(){},querySelector:k=>k==='#month'||k==='#research'?null:(k==='#view'?view:(els[k]??=node()))};
+   globalThis.window={addEventListener:(k,f)=>events[k]=f,scrollTo(){}};
+   let saved=JSON.stringify({spend:fixtures,confirmed:[]}),writes=0;
+   globalThis.localStorage={getItem:()=>saved,setItem:(_k,v)=>{saved=v;writes++}};
+   globalThis.location={hash:'#pickle/spend'};
+   function mounted(){
+     buttons.length=0;
+     for(const [,value] of view.innerHTML.matchAll(/data-sub="([^"]+)"/g))buttons.push({dataset:{sub:value.replaceAll('&quot;','"').replaceAll('&amp;','&')}});
+   }
+   after.mountDashboard(model,{status:'ok',items:[]});
+   mounted();
+   events.hashchange();
+   inner['#entry-form'].draft='계속 작성 중';
+   const snapshot=view.innerHTML;
+   const result=change({set:data=>{saved=JSON.stringify(data)},event:()=>events.storage({key:'JHS:dashboard:v1',newValue:saved}),click:()=>buttons[0].onclick(),get:()=>JSON.parse(saved)});
+   return {result,writes,view,manager,form:inner['#entry-form'],snapshot,notice:els['#message']?.textContent};
+ };
+ let runResult=run(({set,click,get})=>{set({spend:more,confirmed:[keyB]});click();return get()});
+ assert.equal(runResult.result.spend.length,6,'new ledger writes preserved even before the storage event');
+ assert.deepEqual(runResult.result.confirmed,[keyB,keyA]);
+ assert.equal(runResult.view.innerHTML,runResult.snapshot,'transaction form not redrawn');
+ assert.match(runResult.manager.innerHTML,/확인 해제/);
+ assert.equal(runResult.form.draft,'계속 작성 중');
+ runResult=run(({set,event,click,get})=>{set({spend:pair('B'),confirmed:[]});event();click();return get()});
+ assert.deepEqual(runResult.result.confirmed,[],'disappeared A cannot confirm B');
+ assert.equal(runResult.result.spend.length,2);
+ assert.equal(runResult.writes,0);
+ assert.match(runResult.notice,/목록이 바뀌었습니다/);
+ assert.equal(runResult.view.innerHTML,runResult.snapshot);
+ runResult=run(({set,click,get})=>{set({spend:fixtures,confirmed:[keyA]});click();return get()});
+ assert.deepEqual(runResult.result.confirmed,[keyA],'old approval action cannot undo another tab approval');
+ assert.equal(runResult.writes,0);
+ console.log('12 checks passed: stable subscription identity, no stale ledger overwrite, concurrent confirmation and retained transaction draft.');
+}
