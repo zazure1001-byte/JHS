@@ -249,3 +249,35 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  assert.doesNotMatch(show([]),/거래 내역 0건/);
  console.log('16 checks passed: no purchases vs true zero, refunds, settlements, transfers, income and visible history.');
 }
+
+{
+ const els={}, inner={}, ev={}, focus=[], scroll=[];
+ const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+ globalThis.document={visibilityState:'visible',addEventListener:(k,f)=>ev[k]=f,querySelector:k=>['#month','#research'].includes(k)?null:(els[k]??=node())};
+ globalThis.window={addEventListener:(k,f)=>ev[k]=f,scrollTo:(...args)=>scroll.push(args)};
+ globalThis.localStorage={getItem:()=>null};
+ globalThis.location={hash:'#home'};
+ for(const key of ['#page-heading','#entry-heading'])inner[key]={focus:options=>focus.push([key,options])};
+ after.mountDashboard({spending:()=>({total:null,groups:new Map(),selected:[]}),subscriptions:()=>[]},{status:'ok',items:[]});
+ assert.equal(focus.length,0,'initial load does not steal focus');
+ const navigating=hash=>{location.hash=hash;ev.hashchange()};
+ navigating('#spend');
+ assert.deepEqual(focus.at(-1),['#page-heading',{preventScroll:true}]);
+ assert.match(els['#view'].innerHTML,/id="page-heading" tabindex="-1">소비 현황/);
+ assert.deepEqual(scroll.at(-1),[0,0]);
+ navigating('#pickle/spend');
+ assert.deepEqual(focus.at(-1),['#entry-heading',{preventScroll:true}]);
+ assert.match(els['#view'].innerHTML,/id="entry-heading" tabindex="-1">거래 입력·수정/);
+ navigating('#pickle/qs');
+ assert.match(els['#view'].innerHTML,/id="entry-heading" tabindex="-1">검증 기록 입력·수정/);
+ assert.deepEqual(focus.at(-1),['#entry-heading',{preventScroll:true}]);
+ const inputFocus=focus.length;
+ ev.focus();ev.visibilitychange();ev.storage({key:'JHS:dashboard:v1'});
+ assert.equal(focus.length,inputFocus,'background refresh does not focus a heading while editing');
+ navigating('#spend');
+ assert.deepEqual(focus.at(-1),['#page-heading',{preventScroll:true}],'back from edit focuses the destination');
+ const readFocus=focus.length;
+ ev.storage({key:'JHS:dashboard:v1'});
+ assert.equal(focus.length,readFocus,'background refresh never explicitly takes focus');
+ console.log('11 checks passed: heading focus for navigation and Back, no focus change on mount or background refresh.');
+}
