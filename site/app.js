@@ -15,8 +15,29 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const scholarshipDeadline='2027-01-07T18:00:00+09:00', documentsDeadline='2027-01-14T18:00:00+09:00';
   const deadlineState=()=>[scholarshipDeadline,documentsDeadline].map(s=>Number(new Date())>=Date.parse(s)).join(':');
   let shownDeadlineState=deadlineState();
-  let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
-  try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
+  const initialState=()=>({finance:[],spend:[],confirmed:[],school:[],qs:null});
+  let state=initialState();
+  function readState(){
+    try{
+      const loaded=JSON.parse(localStorage.getItem(storageKey));
+      if(loaded!==null&&(typeof loaded!=='object'||Array.isArray(loaded)))throw Error();
+      const latest=Object.assign(initialState(),loaded);
+      if(!['finance','spend','confirmed','school'].every(k=>Array.isArray(latest[k])))throw Error();
+      return latest;
+    }
+    catch{throw Error('이 기기의 저장 자료를 읽을 수 없어 저장하지 않았습니다. 입력은 화면에 남아 있습니다.')}
+  }
+  try{state=readState()}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
+  const sameRecord=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function checkUnchanged(before,latest){
+    if(!sameRecord(before,latest))throw Error('다른 탭에서 이 항목이 바뀌어 저장하지 않았습니다. 입력을 복사한 뒤 항목을 다시 열어 최신 내용과 비교하세요.');
+  }
+  const feedback='<p id="form-feedback" role="alert" hidden></p>';
+  function formFeedback(error){
+    const el=view.querySelector('#form-feedback');
+    el.hidden=!error;
+    el.textContent=error?.message||'';
+  }
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
   function message(s){const el=document.querySelector('#message');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',5500)}
   function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -132,20 +153,27 @@ export function mountDashboard({spending, subscriptions}, notice) {
     }
     return '<section><h2>'+title+' 입력·수정</h2>'+
       '<label>편집할 항목<select id="edit-record"><option value="">새로 입력</option>'+options+'</select></label>'+
-      '<form id="entry-form">'+fields+'<button>'+title+' 저장</button></form></section>';
+      '<form id="entry-form">'+fields+feedback+'<button>'+title+' 저장</button></form></section>';
   }
   function bindEditor(type) {
     const form=view.querySelector('#entry-form');
     if(!form)return;
     view.querySelector('#edit-record').onchange=e=>{editing=e.target.value;render()};
+    const before=state[type], selected=editing;
+    const getKey=r=>type==='school'?r.url:r.key;
     form.onsubmit=e=>{
       e.preventDefault();
+      formFeedback();
       const data=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
       try {
         for(const input of form.querySelectorAll('[required]'))
           if(!data[input.name])throw Error('필수 항목을 입력하세요.');
-        const items=state[type].slice();
-        let index=items.findIndex(r=>(type==='school'?r.url:r.key)===editing);
+        const latest=readState(), items=latest[type].slice();
+        const entryKey=type==='school'?data.url:selected;
+        if(entryKey){
+          checkUnchanged(before.find(r=>getKey(r)===entryKey),items.find(r=>getKey(r)===entryKey));
+        }
+        let index=items.findIndex(r=>getKey(r)===selected);
         let record;
         if(type==='school') {
           const url=new URL(data.url);
@@ -163,7 +191,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
           for(const k of ['balance','invest'])data[k]=Number(data[k]);
           if(![data.balance,data.invest].every(Number.isSafeInteger)||data.invest>data.balance)throw Error('잔액과 투자평가액을 확인하세요.');
           const same=items.findIndex(r=>r.name===data.name);
-          if(index<0)index=same;
+          if(index<0){
+            checkUnchanged(before.find(r=>r.name===data.name),items[same]);
+            index=same;
+          }
           else if(same>=0&&same!==index)throw Error('같은 이름의 계좌가 있습니다.');
           if(index>=0&&data.date<items[index].date)throw Error('이미 저장된 잔액보다 이전 기준일입니다.');
           record={...data,key:items[index]?.key||crypto.randomUUID()};
@@ -173,11 +204,11 @@ export function mountDashboard({spending, subscriptions}, notice) {
           record={...data,key:items[index]?.key||crypto.randomUUID()};
         }
         if(index<0)items.push(record);else items[index]=record;
-        save({...state,[type]:items,[type+'Time']:new Date().toISOString()});
+        save({...latest,[type]:items,[type+'Time']:new Date().toISOString()});
         if(type==='spend'){month=data.date.slice(0,7);manualMonth=month!==current;}
         editing=type==='school'?record.url:record.key;
         render();message('저장했습니다.');
-      }catch(error){message(error.message)}
+      }catch(error){formFeedback(error)}
     };
   }
   function empty(section,text,action) {
@@ -222,7 +253,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
    const q=state.qs;
    return '<section><h2>검증 기록 입력·수정</h2><form id="research">'+
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
-   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></section>';
+   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+feedback+'<button>검증 기록 저장</button></form></section>';
   }
   const scopes=['전체','학사','장학','마감 예정'];
   function filteredNotices(){
@@ -280,9 +311,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];
    try{save({...state,confirmed:s.confirmed?state.confirmed.filter(k=>k!==s.key):[...state.confirmed,s.key]});render()}catch{message('저장 공간을 확인하세요.')}});
    const form=document.querySelector('#research');
-   if(form)form.onsubmit=e=>{e.preventDefault();const q=Object.fromEntries(new FormData(form));
-   if(q.start>q.end||q.end>q.date||q.date>today){message('검증 기간과 검증일 순서를 확인하세요.');return}
-   try{save({...state,qs:q});render();message('검증 기록을 연결했습니다.')}catch{message('저장 공간을 확인하세요.')}};
+   const beforeQS=state.qs;
+   if(form)form.onsubmit=e=>{e.preventDefault();formFeedback();const q=Object.fromEntries(new FormData(form));
+   if(q.start>q.end||q.end>q.date||q.date>today){formFeedback(Error('검증 기간과 검증일 순서를 확인하세요.'));return}
+   try{const latest=readState();checkUnchanged(beforeQS,latest.qs);save({...latest,qs:q});render();message('검증 기록을 연결했습니다.')}catch(error){formFeedback(error)}};
   }
   function syncCalendar(){
     const next=dateInSeoul();
@@ -304,8 +336,8 @@ export function mountDashboard({spending, subscriptions}, notice) {
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')onReturn()});
   document.querySelector('#today').textContent=today.replaceAll('-','.');
   window.addEventListener('storage',event=>{
-    if(event.key!==storageKey||!event.newValue)return;
-    Object.assign(state,JSON.parse(event.newValue));
+    if(event.key!==storageKey&&event.key!==null)return;
+    try{state=readState()}catch(error){message(error.message);return}
     if(!route().input)render();
   });
   window.addEventListener('hashchange',()=>{editing='';syncCalendar();render();window.scrollTo(0,0)});
