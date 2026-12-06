@@ -31,12 +31,17 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const days=Math.round((Date.parse(iso)-Date.parse(today))/86400000);
     return '<span class="due-tag'+(days<=7?' soon':'')+'">'+(days===0?'오늘 마감':'D−'+days)+'</span>';
   }
+  function balanceBasis(accounts){
+    const dates=[...new Set(accounts.map(r=>r.date).filter(Boolean))].sort();
+    if(!dates.length)return '기준일 미확인';
+    return dates.length===1&&accounts.every(r=>r.date===dates[0])?'잔액 기준 '+dates[0]:'계좌별 기준일 다름';
+  }
   function home(){
     const accounts=state.finance, {total:cost,groups}=spending(state.spend,current);
     const due=notices().filter(r=>r.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline));
     const nearest=due[0];
     const stamp=notice.checked?' · '+time(notice.checked):'';
-    const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+accounts.map(r=>r.date).sort().at(-1):'첫 계좌 등록하기')+
+    const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+balanceBasis(accounts):'첫 계좌 등록하기')+
       card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
       card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
       card('school','가장 가까운 마감',nearest?shortDate(nearest.deadline):'확인된 마감 없음',nearest?nearest.title:'학사 공지 확인하기');
@@ -140,7 +145,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
     if(!rows.length)return '<section><h2>계좌 잔액</h2>'+empty('finance','등록된 계좌가 없습니다.','첫 계좌 입력')+'</section>';
     const total=rows.reduce((sum,r)=>sum+r.balance,0);
     const invest=rows.reduce((sum,r)=>sum+r.invest,0);
-    return '<div class="columns"><section><h2>자산 구성</h2>'+row('총자산',money(total))+
+    const basis=balanceBasis(rows);
+     const range=rows.map(r=>r.date).filter(Boolean).sort();
+     const dateNote=basis==='계좌별 기준일 다름'?'계좌마다 다른 날짜의 잔액을 더한 값입니다.'+(range.length?' '+range[0]+' ~ '+range.at(-1):''):basis;
+     return '<div class="columns"><section><h2>자산 구성</h2>'+row('총자산',money(total))+'<p class="muted">'+esc(dateNote)+'</p>'+
       row('투자평가액',money(invest))+row('투자 비중',total?(100*invest/total).toFixed(1)+'%':'산출 전')+
       (total?'<meter aria-label="투자 자산 비중" min="0" max="'+total+'" value="'+invest+'"></meter>':'')+
       '</section><section><h2>계좌별 잔액</h2>'+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join('')+'</section></div>';
@@ -203,7 +211,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function inputView(id){
     const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
-    return '<div class="input-head"><p>이 브라우저에서 저장하면 대시보드에 반영됩니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
+    return '<div class="input-head"><p>이 브라우저에만 저장됩니다. 다른 기기나 피클의 별도 브라우저에는 동기화되지 않습니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
       '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
       (id==='qs'?researchEditor():editor(id))+(id==='spend'?recurring(true):'');
   }
