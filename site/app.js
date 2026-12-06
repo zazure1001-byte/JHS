@@ -4,6 +4,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
   const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
   let month=current, timer, editing='';
+  let schoolScope='전체', schoolSearch='';
   let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
@@ -19,8 +20,19 @@ export function mountDashboard({spending, subscriptions}, notice) {
    if(notice.status==='loading')return '공지 불러오는 중';
    return '조회 실패'+(notice.failed?.length?' · '+notice.failed.join(', '):'');
   }
+  function categoryBars(groups, limit=Infinity){
+    const categories=[...groups].sort((a,b)=>b[1]-a[1]);
+    const max=Math.max(1,...categories.map(([,amount])=>Math.abs(amount)));
+    return categories.slice(0,limit).map(([category,amount])=>
+      '<div class="stat-line"><div>'+esc(category)+'<b>'+money(amount)+'</b></div>'+
+      '<meter aria-label="'+esc(category)+' 금액 크기" min="0" max="'+max+'" value="'+Math.abs(amount)+'"></meter></div>').join('');
+  }
+  function dateBadge(iso){
+    const days=Math.round((Date.parse(iso)-Date.parse(today))/86400000);
+    return '<span class="due-tag'+(days<=7?' soon':'')+'">'+(days===0?'오늘 마감':'D−'+days)+'</span>';
+  }
   function home(){
-    const accounts=state.finance,cost=spending(state.spend,current).total;
+    const accounts=state.finance, {total:cost,groups}=spending(state.spend,current);
     const due=notices().filter(r=>r.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline));
     const nearest=due[0];
     const stamp=notice.checked?' · '+time(notice.checked):'';
@@ -28,9 +40,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
       card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
       card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
       card('school','가장 가까운 마감',nearest?shortDate(nearest.deadline):'확인된 마감 없음',nearest?nearest.title:'학사 공지 확인하기');
-    return '<div class="grid">'+cards+'</div><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
-      (due.length?due.slice(0,3).map(r=>'<a class="agenda-item" href="'+esc(r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(r.deadline)+'">'+esc(shortDate(r.deadline))+'</time><span>'+esc(r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>신청 기한이 확인된 예정 공지가 없습니다.</p>')+
-      '<small>'+esc(status())+esc(stamp)+'</small></section>';
+    return '<div class="grid">'+cards+'</div><div class="overview-panels"><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
+      (due.length?due.slice(0,3).map(r=>'<a class="agenda-item" href="'+esc(r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(r.deadline)+'">'+esc(shortDate(r.deadline))+'</time><span>'+dateBadge(r.deadline)+' '+esc(r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>신청 기한이 확인된 예정 공지가 없습니다.</p>')+
+      '<small>'+esc(status())+esc(stamp)+'</small></section><section><div class="section-head"><h2>이번 달 소비 상위 항목</h2><a href="#spend">전체 →</a></div>'+
+      (groups.size?categoryBars(groups,3):empty('spend','이번 달에 기록한 구매·환불이 없습니다.','거래 입력'))+'</section></div>';
   }
   function shortDate(iso){return Number(iso.slice(5,7))+'월 '+Number(iso.slice(8,10))+'일'}
   function field(name,label,value='',type='text',required=true) {
@@ -129,6 +142,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const invest=rows.reduce((sum,r)=>sum+r.invest,0);
     return '<div class="columns"><section><h2>자산 구성</h2>'+row('총자산',money(total))+
       row('투자평가액',money(invest))+row('투자 비중',total?(100*invest/total).toFixed(1)+'%':'산출 전')+
+      (total?'<meter aria-label="투자 자산 비중" min="0" max="'+total+'" value="'+invest+'"></meter>':'')+
       '</section><section><h2>계좌별 잔액</h2>'+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join('')+'</section></div>';
   }
   function recurring(manage=false) {
@@ -143,7 +157,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const {total,groups,selected}=spending(state.spend,month);
     return '<div class="columns"><section><div class="section-head"><h2>월별 지출</h2><input aria-label="조회 월" type="month" id="month" value="'+month+'"></div>'+
       (total===null?empty('spend','이 달의 거래 자료가 없습니다.','거래 입력'):row('순지출',money(total))+
-      [...groups].sort((a,b)=>b[1]-a[1]).map(([k,n])=>row(k,money(n))).join('')+
+      categoryBars(groups)+
       '<details><summary>거래 내역 '+selected.length+'건</summary>'+selected.map(r=>row(r.date+' · '+r.merchant,r.type+' '+money(r.amount))).join('')+'</details>')+
       '</section>'+recurring()+'</div>';
   }
@@ -159,10 +173,27 @@ export function mountDashboard({spending, subscriptions}, notice) {
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
    '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></section>';
   }
+  const scopes=['전체','학사','장학','마감 예정'];
+  function filteredNotices(){
+    const query=schoolSearch.trim().toLocaleLowerCase();
+    const records=notices().filter(r=>(schoolScope==='전체'||schoolScope===r.kind||
+      (schoolScope==='마감 예정'&&r.deadline>=today))&&[r.title,r.target,r.documents].some(value=>String(value||'').toLocaleLowerCase().includes(query)));
+    const number=r=>Number(r.url.split('/').at(-2))||0;
+    records.sort((a,b)=>schoolScope==='마감 예정'?a.deadline.localeCompare(b.deadline):number(b)-number(a));
+    return records;
+  }
+  function showNotices(){
+    const rows=filteredNotices();
+    view.querySelector('#notice-count').textContent=rows.length+'건';
+    view.querySelector('#notice-list').innerHTML=rows.length?rows.map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+' ↗</a></h3>'+row('신청 마감',r.deadline||'원문 확인 필요')+'<details><summary>대상·서류 확인</summary><dl>'+
+   [['신청 대상',r.target],['필요 서류',r.documents],['휴학생',r.leave],['군 복무자',r.military],['마감 근거',r.evidence],...(r.summary?[['AI 요약',r.summary]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></details></article>').join(''):'<p class="empty">조건에 맞는 공지가 없습니다.</p>';
+    view.querySelectorAll('[data-scope]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scope===schoolScope)));
+  }
   function school(){
-   return '<section><h2>'+esc(status())+'</h2><p>최근 조회 '+esc(time(notice.checked))+'<br>전체 게시판 최근 성공 '+esc(time(notice.success))+'</p><a href="https://physics.jnu.ac.kr/physics/13131/subview.do">학과 공지 ↗</a> · <a href="https://physics.jnu.ac.kr/physics/13135/subview.do">장학안내 ↗</a></section><section><h2>학사·장학 공지</h2>'+
-   notices().sort((a,b)=>Number(b.url.split('/').at(-2))-Number(a.url.split('/').at(-2))).map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+' ↗</a></h3>'+row('신청 마감',r.deadline||'원문 확인 필요')+'<details><summary>대상·서류 확인</summary><dl>'+
-   [['신청 대상',r.target],['필요 서류',r.documents],['휴학생',r.leave],['군 복무자',r.military],['마감 근거',r.evidence],...(r.summary?[['AI 요약',r.summary]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></details></article>').join('')+'</section>';
+    return '<section><div class="section-head"><h2>학사·장학 공지</h2><small id="notice-count" aria-live="polite"></small></div>'+
+      '<input id="notice-search" type="search" aria-label="공지 검색" placeholder="제목 · 신청 대상 · 서류 검색" value="'+esc(schoolSearch)+'">'+
+      '<div class="filters" role="group" aria-label="공지 분류">'+scopes.map(scope=>'<button data-scope="'+scope+'">'+scope+'</button>').join('')+'</div><div id="notice-list"></div></section>'+
+      '<section><h2>'+esc(status())+'</h2><p>최근 조회 '+esc(time(notice.checked))+'<br>전체 게시판 최근 성공 '+esc(time(notice.success))+'</p><a href="https://physics.jnu.ac.kr/physics/13131/subview.do">학과 공지 ↗</a> · <a href="https://physics.jnu.ac.kr/physics/13135/subview.do">장학안내 ↗</a></section>';
   }
   const areas=['finance','spend','qs','school'];
   function route(){
@@ -185,7 +216,12 @@ export function mountDashboard({spending, subscriptions}, notice) {
    trigger.href='#pickle/'+(id==='home'?'finance':id);
    trigger.toggleAttribute('data-active',input);
    view.classList.toggle('editing',input);
-   view.innerHTML='<div class="page-title"><h1>'+title+'</h1></div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
+   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
+   if(!input&&id==='school'){
+     showNotices();
+     view.querySelector('#notice-search').oninput=e=>{schoolSearch=e.target.value;showNotices()};
+     view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
+   }
    if(input)bindEditor(id);
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;render()};

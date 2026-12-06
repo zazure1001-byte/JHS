@@ -77,6 +77,14 @@ def check(page):
     page.reload()
     navigate(page, "행정·학사")
     expect(page.get_by_role("link", name="수정한 테스트 공지 ↗")).to_have_count(1)
+    search = page.get_by_role("searchbox", name="공지 검색")
+    search.fill("수정한 테스트 공지")
+    expect(page.locator("#notice-count")).to_have_text("1건")
+    page.get_by_role("button", name="장학", exact=True).click()
+    expect(page.locator("#notice-count")).to_have_text("0건")
+    page.get_by_role("button", name="마감 예정").click()
+    expect(page.locator("#notice-count")).to_have_text("1건")
+    search.fill("")
     navigate(page, "홈")
     expect(page.locator("main")).to_contain_text("수정한 테스트 공지")
     for width in (320, 360, 430, 768, 1024, 1440):
@@ -92,6 +100,8 @@ def check(page):
             page.get_by_role("link", name="피클 입력").click()
             expect(page.get_by_role("heading", level=1, name="피클 입력")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,area,"input")
+    navigate(page, "홈")
+    expect(page.locator(".stat-line meter").first).to_have_attribute("value","2000")
     assert not errors, errors
 
 

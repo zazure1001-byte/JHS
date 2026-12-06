@@ -1,4 +1,4 @@
-"""Verify correct and incorrect entry, deep links, and re-entry in a mobile viewport."""
+"""Check the encrypted entry flow with independent and restarted Chrome profiles."""
 import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,23 +7,57 @@ from playwright.sync_api import expect, sync_playwright
 
 from lock_pages import ROOT, build, make_access
 
-with TemporaryDirectory(dir=ROOT) as tmp:
+
+def login(page, pin):
+    page.get_by_label('입장 비밀번호').fill(pin)
+    page.get_by_role('button', name='입장하기').click()
+
+
+def start(chromium, profile):
+    return chromium.launch_persistent_context(profile, channel='chrome',
+                                              viewport={'width': 360, 'height': 800}, is_mobile=True)
+
+
+with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, TemporaryDirectory() as other:
     pin = secrets.token_hex(8)
+    access = make_access(pin)
     output = Path(tmp) / 'locked'
-    build(make_access(pin), output)
+    build(access, output)
+    url = f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school'
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome')
-        page = browser.new_page(viewport={'width': 360, 'height': 800}, is_mobile=True)
-        page.goto(f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school')
+        context = start(pw.chromium, device)
+        page = context.new_page()
+        page.goto(url)
         expect(page.locator('nav')).to_have_count(0)
-        page.get_by_label('입장 비밀번호').fill('incorrect')
-        page.get_by_role('button').click()
+        login(page, 'incorrect')
         expect(page.get_by_role('status')).to_have_text('비밀번호를 확인해 주세요.')
-        page.get_by_label('입장 비밀번호').fill(pin)
-        page.get_by_role('button').click()
-        expect(page.get_by_role('heading', level=1)).to_have_text('피클 입력')
+        login(page, pin)
         expect(page.get_by_label('공지 제목')).to_be_visible()
         page.reload()
-        expect(page.get_by_label('입장 비밀번호')).to_be_visible()
-        expect(page.locator('nav')).to_have_count(0)
-        browser.close()
+        expect(page.get_by_label('공지 제목')).to_be_visible()
+        context.close()
+
+        # Each scheduled deployment wraps the new payload with a new content key.
+        renewed = Path(tmp) / 'new'
+        build(access, renewed)
+        (renewed / 'dashboard.json').replace(output / 'dashboard.json')
+        context = start(pw.chromium, device)
+        page = context.new_page()
+        page.goto(url)
+        expect(page.get_by_label('공지 제목')).to_be_visible()
+        second_tab = context.new_page()
+        second_tab.goto(url)
+        expect(second_tab.get_by_label('공지 제목')).to_be_visible()
+
+        other_context = start(pw.chromium, other)
+        other_page = other_context.new_page()
+        other_page.goto(url)
+        expect(other_page.get_by_label('입장 비밀번호')).to_be_visible()
+        expect(other_page.locator('nav')).to_have_count(0)
+        other_context.close()
+
+        page.get_by_role('button', name='이 기기 로그아웃').click()
+        for tab in [page, second_tab]:
+            expect(tab.get_by_label('입장 비밀번호')).to_be_visible()
+            expect(tab.locator('nav')).to_have_count(0)
+        context.close()
