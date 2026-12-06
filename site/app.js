@@ -155,7 +155,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
         field('documents','필요 서류',r.documents,'text',false)+field('leave','휴학생 관련 원문 근거',r.leave,'text',false)+
         field('military','군 복무자 관련 원문 근거',r.military,'text',false);
     }
-    return '<section><h2>'+title+' 입력·수정</h2>'+
+    return '<section><h2 id="entry-heading" tabindex="-1">'+title+' 입력·수정</h2>'+
       '<label>편집할 항목<select id="edit-record"><option value="">새로 입력</option>'+options+'</select></label>'+
       '<form id="entry-form">'+fields+feedback+'<button type="submit">'+title+' 저장</button>'+
       (type==='spend'?'<button type="submit" id="confirm-duplicate" aria-describedby="form-feedback" hidden>별개 거래로 저장</button>':'')+'</form></section>';
@@ -277,7 +277,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function researchEditor(){
    const q=state.qs;
-   return '<section><h2>검증 기록 입력·수정</h2><form id="research">'+
+   return '<section><h2 id="entry-heading" tabindex="-1">검증 기록 입력·수정</h2><form id="research">'+
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
    '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+feedback+'<button>검증 기록 저장</button></form></section>';
   }
@@ -325,7 +325,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
    trigger.href='#pickle/'+(id==='home'?'finance':id);
    trigger.toggleAttribute('data-active',input);
    view.classList.toggle('editing',input);
-   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
+   view.innerHTML='<div class="page-title"><h1 id="page-heading" tabindex="-1">'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
    if(!input&&id==='school'){
      showNotices();
      view.querySelector('#notice-search').oninput=e=>{schoolSearch=e.target.value;showNotices()};
@@ -366,6 +366,11 @@ export function mountDashboard({spending, subscriptions}, notice) {
     try{state=readState()}catch(error){message(error.message);return}
     if(!route().input)render();
   });
-  window.addEventListener('hashchange',()=>{editing='';syncCalendar();render();window.scrollTo(0,0)});
+  window.addEventListener('hashchange',()=>{
+    editing='';syncCalendar();render();
+    const heading=view.querySelector(route().input?'#entry-heading':'#page-heading');
+    heading?.focus?.({preventScroll:true});
+    window.scrollTo(0,0);
+  });
   render();
 }
