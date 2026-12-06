@@ -26,6 +26,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install lxml==5.4.0
+      - name: Check mobile dashboard with synthetic records
+        run: |
+          pip install playwright
+          python -m http.server 8185 --bind 127.0.0.1 >/dev/null 2>&1 &
+          python scripts/check_mobile.py
       - id: fetch
         continue-on-error: true
         env:

@@ -76,13 +76,13 @@ def collect_board(kind, board):
         if title:
             posts[href] = title
     if not posts:
-        raise ValueError("No article links")
+        raise ValueError("No article links: " + str([(a.get("href","")[:100], a.get("onclick","")[:100]) for a in page.xpath("//tr//a")[:3]]))
     results = {}
     for url, title in posts.items():
         detail = read(url)
         body = detail.xpath("//*[contains(concat(' ',normalize-space(@class),' '),' artclView ')]")
         if not body:
-            raise ValueError("Article layout changed")
+            raise ValueError("Article layout changed: " + str([c for c in detail.xpath("//@class") if "view" in c.lower() or "artcl" in c.lower()][-30:]))
         for br in body[0].xpath(".//br"):
             br.tail = "\n" + (br.tail or "")
         for el in body[0].xpath(".//p|.//div|.//tr|.//li"):
@@ -111,7 +111,7 @@ def update(path=PATH, collector=collect_board):
             items.update(collector(kind, board))
         except Exception as error:
             failures.append(kind)
-            print(f"{kind}: collection failed ({type(error).__name__})")
+            print(f"{kind}: collection failed ({type(error).__name__}: {error})")
     state.update(items=list(items.values()), checked=now, failed=failures, new=len(items.keys()-before.keys()),
                  status="failed" if failures else "ok")
     if not failures:
