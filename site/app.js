@@ -291,11 +291,16 @@ export function mountDashboard({spending, subscriptions}, notice) {
       (total?'<meter aria-label="투자 자산 비중" min="0" max="'+total+'" value="'+invest+'"></meter>':'')+
       '</section><section><h2>계좌별 잔액</h2>'+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join('')+'</section></div>';
   }
+  function recurringDate(s){
+    if(s.next<today)return row('지난 결제 추정일',s.next)+
+      row('최근 결제 기록',s.last.date)+'<p class="muted">이후 결제 여부는 확인되지 않았습니다.</p>';
+    return row(s.next===today?'오늘 결제일 · 추정':'다음 결제일 · 추정',s.next);
+  }
   function recurring(manage=false) {
     const subs=subscriptions(state.spend,state.confirmed);
     if(manage&&!subs.length)return '';
     return '<section><h2>정기 구독</h2>'+(subs.length?subs.map(s=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
-      row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+row('다음 결제일 · 추정',s.next)+
+      row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+recurringDate(s)+
       (manage?'<button type="button" data-sub="'+esc(s.key)+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join(''):
       '<p class="muted">같은 계좌에서 매달 반복되는 결제가 확인되면 표시됩니다.</p>')+'</section>';
   }
@@ -323,7 +328,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function refreshSubscriptions(button,key){
     const manager=view.querySelector('#subscription-manager');
     if(!manager)return;
-    const hadFocus=document.activeElement===button;
+    const hadFocus=button&&document.activeElement===button;
     manager.innerHTML=recurring(true);
     bindSubscriptions();
     if(hadFocus){
@@ -423,7 +428,15 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function onReturn(){
     const dateChanged=syncCalendar(), clock=deadlineState(), cutoffChanged=clock!==shownDeadlineState;
     const {id,input}=route();
-    if(input)return;
+    if(input){
+      if(dateChanged&&id==='spend'){
+        const active=document.activeElement;
+        const manager=view.querySelector('#subscription-manager');
+        if(manager?.contains?.(active)&&active?.dataset?.sub)refreshSubscriptions(active,active.dataset.sub);
+        else refreshSubscriptions();
+      }
+      return;
+    }
     if(dateChanged||(cutoffChanged&&id==='home'))render();
     else if(cutoffChanged&&id==='school')showNotices();
     shownDeadlineState=clock;
