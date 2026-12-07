@@ -106,7 +106,8 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function home(){
     const accounts=state.finance, {total:cost,groups,selected}=spending(state.spend,current);
-    const due=schoolNotices().map(r=>({r,stage:nextDeadline(r)})).filter(x=>x.stage).sort((a,b)=>a.stage.sortKey.localeCompare(b.stage.sortKey));
+    const notices=schoolNotices();
+    const due=notices.map(r=>({r,stage:nextDeadline(r)})).filter(x=>x.stage).sort((a,b)=>a.stage.sortKey.localeCompare(b.stage.sortKey));
     const nearest=due[0];
     const stamp=notice.checked?' · '+time(notice.checked):'';
     const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+balanceBasis(accounts):'첫 계좌 등록하기')+
@@ -115,6 +116,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
       card('school','가장 가까운 마감',nearest?deadlineLabel(nearest.stage):'확인된 마감 없음',nearest?nearest.stage.action+' · '+nearest.r.title:'학사 공지 확인하기');
     return '<div class="grid">'+cards+'</div><div class="overview-panels"><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
       (due.length?due.slice(0,3).map(({r,stage})=>'<a class="agenda-item" href="'+esc(r.official||r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(stage.at||stage.date)+'">'+esc(deadlineLabel(stage))+'</time><span>'+dateBadge(stage.date)+' '+esc(stage.action+' · '+r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>확인된 예정 마감이 없습니다.</p>')+
+      (notices.some(r=>r.applicationReview)?'<p><a href="#school">국가장학금 신청 마감 원문 확인 필요 →</a></p>':'')+
       '<small>'+esc(status())+esc(stamp)+'</small></section><section><div class="section-head"><h2>이번 달 소비 상위 항목</h2><a href="#spend">전체 →</a></div>'+
       (groups.size?categoryBars(groups,3):empty('spend','이번 달에 기록한 구매·환불이 없습니다.','거래 입력'))+'</section></div>';
   }
@@ -131,18 +133,32 @@ export function mountDashboard({spending, subscriptions}, notice) {
   function schoolNotices() {
     const records=notices();
     const candidates=records.filter(r=>scholarshipSources.includes(r.url));
-    // Keep a locally amended deadline rather than silently replacing it.
-    if(!candidates.length||candidates.some(r=>r.deadline!==scholarshipDeadline.slice(0,10)))return records;
+    if(!candidates.length)return records;
     const canonical=scholarshipSources.map(url=>candidates.find(r=>r.url===url)).find(Boolean);
+    const amendments=candidates.filter(r=>{
+      const edit=state.school.find(e=>e.url===r.url);
+      const source=notice.items.find(n=>n.url===r.url);
+      return edit&&['deadline','evidence'].some(key=>Object.hasOwn(edit,key)&&edit[key]!==source?.[key]);
+    });
+    const dates=new Set((amendments.length?amendments:candidates).map(r=>r.deadline??null));
+    const date=dates.size===1?[...dates][0]:null;
+    const verified=!amendments.length&&date===scholarshipDeadline.slice(0,10);
+    const application=verified?{action:'신청',at:scholarshipDeadline}:
+      date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?{action:'신청',date}:null;
     return records.flatMap(r=>r===canonical?[{...r,kind:'장학',title:'2027학년도 1학기 국가장학금 1차 신청',
       official:scholarshipOfficial, sourceUrls:candidates.map(c=>c.url),
+      applicationReview:!application, applicationEdited:amendments.length>0,
+      evidence:amendments.length?[...new Set(amendments.map(c=>c.evidence).filter(Boolean))].join(' · '):r.evidence,
       stages:[
-        {action:'신청',at:scholarshipDeadline},
+        ...(application?[application]:[]),
         {action:'신청한 경우 · 서류·가구원 동의',at:documentsDeadline}
       ]}]:candidates.includes(r)?[]:[r]);
   }
   function dateStages(r){
-    return r.stages?.map(s=>({...s,date:s.at.slice(0,10),sortKey:s.at}))||
+    return r.stages?.map(s=>{
+      const date=s.at?.slice(0,10)||s.date;
+      return {...s,date,sortKey:s.at||date+'T23:59:59+09:00'};
+    }).sort((a,b)=>a.sortKey.localeCompare(b.sortKey))||
       (r.deadline?[{action:r.deadline_action==='선택 참여'?'선택 참여':'신청',date:r.deadline,sortKey:r.deadline+'T23:59:59+09:00'}]:[]);
   }
   function past(stage){
@@ -154,7 +170,9 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function noticeDeadlines(r){
     const stages=dateStages(r);
-    return stages.length?stages.map(s=>row(s.action+(past(s)?' 마감됨':' 마감'),deadlineLabel(s))).join(''):row('신청 마감','원문 확인 필요');
+    const unresolved=r.applicationReview||!stages.length?row('신청 마감','원문 확인 필요'):'';
+    const local=r.applicationEdited?'<p class="muted">신청 마감 · 이 브라우저에서 수정. 공식 원문과 대조하세요.</p>':'';
+    return unresolved+stages.map(s=>row(s.action+(past(s)?' 마감됨':' 마감'),deadlineLabel(s))).join('')+local;
   }
   function noticeSources(r){
     if(!r.official)return '';
