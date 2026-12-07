@@ -1,11 +1,11 @@
-export function mountDashboard({spending, subscriptions}, notice) {
+export function mountDashboard({spending, subscriptions, dateOK}, notice) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
   const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
-  let month=current, timer, editing='';
+  let month=current, timer, editing='', subscriptionEditing='';
   let schoolScope='전체';
-  let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
+  let state={finance:[],spend:[],confirmed:[],school:[],qs:null,manualSubscriptions:[]};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
   function message(s){const el=document.querySelector('#message');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',5500)}
@@ -145,13 +145,69 @@ export function mountDashboard({spending, subscriptions}, notice) {
       (total?'<meter aria-label="투자 자산 비중" min="0" max="'+total+'" value="'+invest+'"></meter>':'')+
       '</section><section><h2>계좌별 잔액</h2>'+rows.map(r=>row(r.name+' · '+r.date,money(r.balance))).join('')+'</section></div>';
   }
+  const subscriptionCycles=['매월','매년','기타'];
+  function manualSubscriptionRows(manage){
+    const records=state.manualSubscriptions.slice().sort((a,b)=>a.next.localeCompare(b.next));
+    return records.map(record=>'<article><h3>'+esc(record.name)+'</h3>'+
+      row('결제 금액 · '+record.cycle,money(record.amount))+
+      row(record.next<today?'결제일 지남 · 확인 필요':'다음 결제일',record.next)+
+      (manage?'<button type="button" data-edit-subscription="'+esc(record.key)+'">수정</button> '+
+        '<button type="button" data-delete-subscription="'+esc(record.key)+'">삭제</button>':'')+'</article>').join('');
+  }
+  function subscriptionEditor(){
+    const record=state.manualSubscriptions.find(r=>r.key===subscriptionEditing);
+    return '<section id="subscription-editor"><h2>'+ (record?'구독 수정':'구독 직접 입력')+'</h2>'+
+      '<form id="manual-subscription-form">'+field('name','구독 이름',record?.name)+
+      field('amount','결제 금액 (원)',record?.amount,'number')+
+      '<label>결제 주기<select name="cycle">'+subscriptionCycles.map(c=>'<option'+(record?.cycle===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
+      field('next','다음 결제일',record?.next,'date')+'<button>구독 저장</button>'+
+      (record?'<button type="button" id="cancel-subscription-edit">취소</button>':'')+
+      '</form>'+manualSubscriptionRows(true)+'</section>';
+  }
+  function updateManualSubscriptions(key, update, before){
+    const latest={...state,...JSON.parse(localStorage.getItem(storageKey)||'{}')};
+    const current=latest.manualSubscriptions.find(record=>record.key===key);
+    if(key&&(!before||JSON.stringify(before)!==JSON.stringify(current)))throw Error('다른 탭에서 구독이 변경됐습니다. 화면을 새로고침한 뒤 다시 시도하세요.');
+    const next=latest.manualSubscriptions.filter(record=>record.key!==key);
+    if(update)next.push({...update,key:key||crypto.randomUUID()});
+    save({...latest,manualSubscriptions:next});
+  }
+  function bindSubscriptionEditor(){
+    const form=view.querySelector('#manual-subscription-form');
+    if(!form)return;
+    const shownRecords=new Map(state.manualSubscriptions.map(record=>[record.key,record]));
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const fields=new FormData(form),name=String(fields.get('name')??'').trim();
+      const rawAmount=String(fields.get('amount')??''),amount=Number(rawAmount),next=String(fields.get('next')??''),cycle=fields.get('cycle');
+      if(!name||!rawAmount||!Number.isSafeInteger(amount)||amount<0||!dateOK(next)||!subscriptionCycles.includes(cycle)){
+        message('구독 이름, 결제 금액, 주기, 날짜를 확인하세요.');return;
+      }
+      try{updateManualSubscriptions(subscriptionEditing,{name,amount,next,cycle},shownRecords.get(subscriptionEditing));subscriptionEditing='';render();message('구독을 저장했습니다.');}
+      catch(error){message(error.message);}
+    };
+    view.querySelectorAll('[data-edit-subscription]').forEach(btn=>btn.onclick=()=>{
+      subscriptionEditing=btn.dataset.editSubscription;render();view.querySelector('#manual-subscription-form input').focus();
+    });
+    const cancel=view.querySelector('#cancel-subscription-edit');
+    if(cancel)cancel.onclick=()=>{subscriptionEditing='';render();};
+    view.querySelectorAll('[data-delete-subscription]').forEach(btn=>btn.onclick=()=>{
+      const key=btn.dataset.deleteSubscription,record=shownRecords.get(key);
+      if(!record||!window.confirm(record.name+' 구독을 삭제할까요?'))return;
+      try{updateManualSubscriptions(key,null,record);if(key===subscriptionEditing)subscriptionEditing='';render();message('구독을 삭제했습니다.');}
+      catch(error){message(error.message);}
+    });
+  }
   function recurring(manage=false) {
     const subs=subscriptions(state.spend,state.confirmed);
+    const manual=manage?'':manualSubscriptionRows(false);
     if(manage&&!subs.length)return '';
-    return '<section><h2>정기 구독</h2>'+(subs.length?subs.map((s,i)=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
+    const heading=manage?'추정 구독 확인':'정기 구독';
+    return '<section><h2>'+heading+'</h2>'+(manual?'<h3>직접 등록</h3>'+manual:'')+
+      (subs.length?((manual?'<h3>거래 내역에서 감지</h3>':'')+subs.map((s,i)=>'<article><h3>'+esc(s.last.merchant)+'</h3>'+
       row(s.confirmed?'확인한 구독':'반복 결제 추정',money(s.last.amount))+row('다음 결제일 · 추정',s.next)+
-      (manage?'<button data-sub="'+i+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join(''):
-      '<p class="muted">같은 계좌에서 매달 반복되는 결제가 확인되면 표시됩니다.</p>')+'</section>';
+      (manage?'<button data-sub="'+i+'">'+(s.confirmed?'확인 해제':'내 구독으로 확인')+'</button>':'')+'</article>').join('')):
+      (manual?'':'<p class="muted">피클 입력에서 구독을 직접 등록할 수 있습니다. 반복 결제도 여기 표시됩니다.</p>'))+'</section>';
   }
   function spend(){
     const {total,groups,selected}=spending(state.spend,month);
@@ -213,7 +269,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
     const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
     return '<div class="input-head"><p>이 브라우저에서 저장하면 대시보드에 반영됩니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
       '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
-      (id==='qs'?researchEditor():editor(id))+(id==='spend'?recurring(true):'');
+      (id==='qs'?researchEditor():editor(id))+(id==='spend'?subscriptionEditor()+recurring(true):'');
   }
   function render(){
    const {id,input}=route();
@@ -230,7 +286,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
      showNotices();
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
    }
-   if(input)bindEditor(id);
+   if(input){bindEditor(id);if(id==='spend')bindSubscriptionEditor();}
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;render()};
    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];
@@ -246,6 +302,6 @@ export function mountDashboard({spending, subscriptions}, notice) {
     Object.assign(state,JSON.parse(event.newValue));
     if(!route().input)render();
   });
-  window.addEventListener('hashchange',()=>{editing='';render();window.scrollTo(0,0)});
+  window.addEventListener('hashchange',()=>{editing='';subscriptionEditing='';render();window.scrollTo(0,0)});
   render();
 }
