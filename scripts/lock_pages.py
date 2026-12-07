@@ -43,7 +43,8 @@ def build(access, output):
     html = (SITE / 'index.html').read_text()
     dashboard = {'body': html.split('<body>', 1)[1].split('</body>', 1)[0],
                  'app': (SITE / 'app.js').read_text(), 'notices': json.loads((SITE / 'notices.json').read_text())}
-    payload = AESGCM(key).encrypt(iv, json.dumps(dashboard, ensure_ascii=False).encode(), None)
+    dashboard_json = json.dumps(dashboard, ensure_ascii=False).encode()
+    payload = AESGCM(key).encrypt(iv, dashboard_json, None)
     vault = {'access': {k: v for k, v in access.items() if k != 'public'}, 'key': b64(public.encrypt(key, wrap)),
              'iv': b64(iv), 'payload': b64(payload)}
     (output / 'dashboard.json').write_text(json.dumps(vault, separators=(',', ':')))
@@ -52,6 +53,12 @@ def build(access, output):
     css_name = 'style.' + hashlib.sha256(css).hexdigest()[:16] + '.css'
     (output / css_name).write_bytes(css)
     entry = (GATE / 'index.html').read_text().replace('href="./style.css"', f'href="./{css_name}"', 1)
+    unlock = (GATE / 'unlock.js').read_text()
+    # Refresh both the entry script and its encrypted dashboard as one release.
+    release = hashlib.sha256(dashboard_json + b'\0' + unlock.encode()).hexdigest()[:16]
+    unlock_name = f'unlock.{release}.js'
+    (output / unlock_name).write_text(unlock.replace('./dashboard.json', f'./dashboard.json?v={release}', 1))
+    entry = entry.replace('src="./unlock.js"', f'src="./{unlock_name}"', 1)
     (output / 'index.html').write_text(entry)
     for path in (GATE / 'unlock.js', SITE / 'data.js', SITE / 'style.css'):
         shutil.copyfile(path, output / path.name)

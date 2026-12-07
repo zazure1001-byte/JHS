@@ -217,6 +217,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function render(){
    const {id,input}=route();
+   document.querySelector('footer').hidden=input||id!=='home';
    const title=input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
    document.title=title+' · JHS';
    nav.innerHTML=Object.entries(labels).map(([k,v])=>'<a href="#'+k+'"'+(!input&&id===k?' aria-current="page"':'')+'>'+v+'</a>').join('');

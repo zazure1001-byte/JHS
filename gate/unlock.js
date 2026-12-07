@@ -6,7 +6,6 @@ const input = form.querySelector('#pin');
 const button = form.querySelector('button');
 const feedback = form.querySelector('#feedback');
 const directory = new URL('.', location.href).pathname;
-const logoutEvent = 'jhs:logout:' + directory;
 let vault;
 
 async function deviceStore(mode, action) {
@@ -47,26 +46,12 @@ async function mount(rsa) {
     input.value = '';
     document.body.innerHTML = dashboard.body;
     app.mountDashboard(model, dashboard.notices);
-    const logout = document.createElement('button');
-    logout.className = 'logout';
-    logout.textContent = '이 기기 로그아웃';
-    logout.onclick = async () => {
-      try {
-        if (remembered) await deviceStore('readwrite', store => store.delete('current'));
-        try { localStorage.setItem(logoutEvent, crypto.randomUUID()); } catch {}
-        location.reload();
-      } catch {
-        document.querySelector('#message').textContent = '로그아웃하지 못했습니다. 다시 시도해 주세요.';
-      }
-    };
-    document.querySelector('footer').append(logout);
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
 let remembered = false;
-window.addEventListener('storage', e => { if (e.key === logoutEvent) location.reload(); });
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
 form.addEventListener('submit', async event => {
