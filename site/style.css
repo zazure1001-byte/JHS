@@ -114,3 +114,17 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 .filters [aria-pressed=true]{background:var(--night);color:white}
 @media(min-width:900px){.overview-panels{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.card{transition:transform .15s,box-shadow .15s}.card:hover{transform:translateY(-2px);box-shadow:0 6px 15px #163d4312}}
+
+.school-overview{background:#edf2ef}
+.school-state-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 4px}
+.school-state-line strong{background:var(--night);color:#fff;border-radius:999px;padding:4px 12px}
+.school-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 6px;margin-top:18px}
+.school-shortcuts a{display:grid;justify-items:center;align-content:start;gap:7px;padding:4px 2px;text-align:center;border-radius:8px;text-decoration:none;font-size:.875rem;font-weight:650}
+.school-shortcut-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--surface);border:1px solid var(--line);box-shadow:0 2px 6px #173c401c}
+.school-shortcut-icon svg{width:26px;height:26px}
+.school-shortcuts a:hover .school-shortcut-icon{background:#dcece5;border-color:#8ca9a1}
+.school-services{display:grid;gap:var(--space-1);margin:var(--dashboard-gap) 0}
+.school-services .school-service{margin:0;scroll-margin-block-start:16px}
+.school-service p{margin:0;color:var(--muted)}
+.school-service-link{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:650}
+@media(min-width:620px){.school-shortcuts{grid-template-columns:repeat(5,minmax(0,1fr))}}

@@ -116,6 +116,13 @@ def check(page):
     page.get_by_role("button", name="장학", exact=True).click()
     expect(academic).to_have_count(0)
     expect(lesson).to_have_count(0)
+    labels = ["성적", "졸업소요학점", "자기계발활동기록부", "증명", "e클래스"]
+    shortcuts = page.get_by_role("group", name="학사 메뉴 바로가기")
+    assert shortcuts.get_by_role("link").all_inner_texts() == labels
+    assert page.locator(".school-services h2").all_inner_texts() == labels
+    shortcuts.get_by_role("link", name="e클래스", exact=True).click()
+    expect(page.locator("#academic-eclass")).to_be_focused()
+    expect(page.get_by_role("link", name="e클래스 열기")).to_have_attribute("href", "https://sel.jnu.ac.kr/")
     page.get_by_role("button", name="마감예정", exact=True).click()
     expect(academic).to_be_visible()
     expect(lesson).to_have_count(0)

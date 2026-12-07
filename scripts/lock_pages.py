@@ -35,7 +35,15 @@ def make_access(pin):
             'private': b64(AESGCM(key).encrypt(iv, private_der, None))}
 
 
-def build(access, output):
+def seal_school_status(public, status):
+    key, iv = AESGCM.generate_key(bit_length=256), os.urandom(12)
+    public_key = serialization.load_der_public_key(base64.b64decode(public))
+    wrap = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+    payload = AESGCM(key).encrypt(iv, json.dumps(status, ensure_ascii=False).encode(), None)
+    return {'key': b64(public_key.encrypt(key, wrap)), 'iv': b64(iv), 'payload': b64(payload)}
+
+
+def build(access, output, school_status=None):
     output.mkdir(parents=True, exist_ok=False)
     public = serialization.load_der_public_key(base64.b64decode(access['public']))
     key, iv = AESGCM.generate_key(bit_length=256), os.urandom(12)
@@ -43,6 +51,8 @@ def build(access, output):
     html = (SITE / 'index.html').read_text()
     dashboard = {'body': html.split('<body>', 1)[1].split('</body>', 1)[0],
                  'app': (SITE / 'app.js').read_text(), 'notices': json.loads((SITE / 'notices.json').read_text())}
+    if school_status is not None:
+        dashboard['schoolStatus'] = school_status
     dashboard_json = json.dumps(dashboard, ensure_ascii=False).encode()
     payload = AESGCM(key).encrypt(iv, dashboard_json, None)
     vault = {'access': {k: v for k, v in access.items() if k != 'public'}, 'key': b64(public.encrypt(key, wrap)),
@@ -77,4 +87,6 @@ if __name__ == '__main__':
             parser.error('Passwords must be nonempty and match')
         args.access.write_text(json.dumps(make_access(password))+'\n')
     else:
-        build(json.loads(args.access.read_text()), args.output)
+        status_path = GATE / 'school-status.json'
+        status = json.loads(status_path.read_text()) if status_path.is_file() else None
+        build(json.loads(args.access.read_text()), args.output, status)

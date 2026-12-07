@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
-from lock_pages import ROOT, build, make_access
+from lock_pages import ROOT, build, make_access, seal_school_status
 
 
 def login(page, pin):
@@ -22,7 +22,8 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
     pin = secrets.token_hex(8)
     access = make_access(pin)
     output = Path(tmp) / 'locked'
-    build(access, output)
+    status = seal_school_status(access['public'], {'status': '테스트 학적', 'year': '2학년', 'major': '테스트 학과', 'asOf': '2026-12-07'})
+    build(access, output, status)
     url = f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school'
     with sync_playwright() as pw:
         context = start(pw.chromium, device)
@@ -39,7 +40,7 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
 
         # Each scheduled deployment wraps the new payload with a new content key.
         renewed = Path(tmp) / 'new'
-        build(access, renewed)
+        build(access, renewed, status)
         (renewed / 'dashboard.json').replace(output / 'dashboard.json')
         context = start(pw.chromium, device)
         page = context.new_page()
@@ -67,6 +68,8 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
             page.get_by_role('navigation').get_by_role('link', name=name, exact=True).click()
             expect(page.locator('footer')).to_be_hidden()
             expect(page.get_by_role('button', name='이 기기 로그아웃')).to_be_hidden()
+        expect(page.get_by_text('테스트 학적', exact=True)).to_be_visible()
+        expect(page.get_by_text('2학년 · 테스트 학과', exact=True)).to_be_visible()
         page.get_by_role('navigation').get_by_role('link', name='홈', exact=True).click()
         expect(page.locator('footer')).to_be_visible()
         page.get_by_role('button', name='이 기기 로그아웃').click()

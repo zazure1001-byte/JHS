@@ -46,7 +46,16 @@ async function mount(rsa) {
     const app = await import(url);
     input.value = '';
     document.body.innerHTML = dashboard.body;
-    app.mountDashboard(model, dashboard.notices);
+    let academicStatus = null;
+    if (dashboard.schoolStatus) {
+      try {
+        const status = dashboard.schoolStatus;
+        const key = await crypto.subtle.unwrapKey('raw', bytes(status.key), rsa, 'RSA-OAEP', 'AES-GCM', false, ['decrypt']);
+        const value = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(status.iv)}, key, bytes(status.payload));
+        academicStatus = JSON.parse(new TextDecoder().decode(value));
+      } catch { /* Omit status if the dashboard key has been rotated. */ }
+    }
+    app.mountDashboard(model, dashboard.notices, academicStatus);
     const logout = document.createElement('button');
     logout.className = 'logout';
     logout.textContent = '이 기기 로그아웃';

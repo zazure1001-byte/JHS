@@ -1,4 +1,4 @@
-export function mountDashboard({spending, subscriptions, dateOK}, notice) {
+export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -254,8 +254,35 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice) {
     view.querySelector('#notice-empty').hidden=rows.length>0;
     view.querySelectorAll('[data-scope]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scope===schoolScope)));
   }
+  const schoolServices=[
+    {id:'grades',title:'성적',path:'내 학사행정 · 성적 · 이수성적',url:'https://portal.jnu.ac.kr/',action:'포털에서 성적 확인',icon:'<path d="M5 5h14v14H5zM8 15v-2m4 2V9m4 6v-4"/>'},
+    {id:'credits',title:'졸업소요학점',path:'내 학사행정 · 졸업 · 졸업소요학점',url:'https://portal.jnu.ac.kr/',action:'포털에서 이수 학점 확인',icon:'<path d="m2 10 10-5 10 5-10 5-10-5zm4 2v5c3 2 9 2 12 0v-5m4-2v6"/>'},
+    {id:'activities',title:'자기계발활동기록부',path:'취업·진로 포털 · 자기계발활동기록부 · 신청 및 조회',url:'https://capd.jnu.ac.kr/',action:'취업·진로 포털 열기',icon:'<path d="M4 4h13v13H4zM8 21h13V8M7 8h7m-7 4h7"/>'},
+    {id:'certificates',title:'증명',path:'포털 · 서비스데스크 · 인터넷증명 · 인터넷증명발급',url:'https://portal.jnu.ac.kr/',action:'포털에서 증명 발급',icon:'<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8m-8 4h8"/>'},
+    {id:'eclass',title:'e클래스',path:'수강 과목 · 강의 자료 · 과제',url:'https://sel.jnu.ac.kr/',action:'e클래스 열기',icon:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-8 7h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>'}
+  ];
+  function schoolOverview(){
+    const status=academicStatus;
+    const summary=status?'<div class="school-state-line"><strong>'+esc(status.status)+'</strong><span>'+esc(status.year)+' · '+esc(status.major)+'</span></div>'+
+      '<small>첨부 포털 화면 기준 · <time datetime="'+esc(status.asOf)+'">'+esc(status.asOf)+'</time></small>':
+      '<p>학적 상태는 전남대 포털에서 확인할 수 있습니다.</p>';
+    return '<section class="school-overview" aria-labelledby="school-status"><h2 id="school-status">현재 학적 상태</h2>'+summary+
+      '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
+        '<a href="#school/'+s.id+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
+      '<div class="school-services">'+schoolServices.map(s=>'<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+
+        esc(s.title)+'</h2><p>'+esc(s.path)+'</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
+  }
+  function scrollToSchoolService(){
+    const [page,area]=location.hash.slice(1).split('/');
+    if(page!=='school'||!schoolServices.some(s=>s.id===area))return false;
+    const target=document.getElementById('academic-'+area);
+    if(!target)return false;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+    return true;
+  }
   function school(){
-    return '<section><div class="section-head"><h2>공지 목록</h2><small id="notice-count" aria-live="polite"></small></div>'+
+    return schoolOverview()+'<section><div class="section-head"><h2>공지 목록</h2><small id="notice-count" aria-live="polite"></small></div>'+
       '<div class="filters" role="group" aria-label="공지 분류">'+scopes.map(scope=>'<button type="button" data-scope="'+scope+'">'+scope+'</button>').join('')+'</div>'+
       '<ul id="notice-list"></ul><p id="notice-empty" class="empty" hidden>조건에 맞는 공지가 없습니다.</p></section>';
   }
@@ -302,6 +329,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice) {
     Object.assign(state,JSON.parse(event.newValue));
     if(!route().input)render();
   });
-  window.addEventListener('hashchange',()=>{editing='';subscriptionEditing='';render();window.scrollTo(0,0)});
+  window.addEventListener('hashchange',()=>{editing='';subscriptionEditing='';render();if(!scrollToSchoolService())window.scrollTo(0,0)});
   render();
+  scrollToSchoolService();
 }
