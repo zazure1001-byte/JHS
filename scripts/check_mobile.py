@@ -75,7 +75,7 @@ def check(page):
                  "deadline": "2026-12-06", "evidence": "모의 신청 기한"})
     enter(page, {"title": "수정한 테스트 공지"}, new=False)
     enter(page, {"title": "테스트 수업 공지", "url": "https://physics.jnu.ac.kr/example-class",
-                 "kind": "수업", "deadline": "2026-12-14"})
+                 "kind": "수업", "deadline": "2026-12-14", "evidence": "모의 수업 공지 원문"})
     page.reload()
     navigate(page, "행정·학사")
     academic = page.get_by_role("link", name="수정한 테스트 공지", exact=True)
