@@ -76,6 +76,7 @@ button:disabled{opacity:.7}.editing form{gap:var(--space-2)}
   nav{position:fixed;inset:auto 0 0;z-index:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
   nav a{padding:0 2px;color:var(--muted);font-size:13px}nav [aria-current]{background:#e5edeb;color:var(--night)}
   .columns{grid-template-columns:minmax(0,1fr)}footer{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+  #view:has(+footer[hidden]){padding-bottom:calc(80px + env(safe-area-inset-bottom))}
   .editing form button{justify-self:stretch}
   #message:not(:empty){bottom:calc(72px + env(safe-area-inset-bottom))}
 }
