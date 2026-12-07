@@ -207,6 +207,33 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  assert.match(warning.textContent,/같은 기록이 3건/);
  globalThis.FormData=PreviousFormData;
  console.log('15 checks passed: duplicate warning, persistent draft, explicit separate purchase, refund distinction and fresh confirmation.');
+ const months=['2026-11-06','2026-12-06'];
+ const two=months.map((date,i)=>({...draft,key:'monthly-'+i,amount:12000,date}));
+ const sameDay={...two[1],key:'monthly-separate-purchase'};
+ const cases=[...two,sameDay];
+ assert.equal(model.subscriptions(two,[])[0]?.next,'2027-01-06','baseline monthly estimate');
+ assert.equal(model.subscriptions(cases,[])[0]?.next,'2027-01-06','same-day separate purchase does not displace prior month');
+ assert.equal(model.subscriptions(cases,[])[0]?.confirmed,false);
+ assert.equal(model.spending(cases,'2026-12').selected.length,2,'both December ledger rows remain');
+ assert.equal(model.spending(cases,'2026-12').total,24000,'both December purchases still count');
+ assert.equal(model.subscriptions([two[1],sameDay],[]).length,0,'two same-day purchases alone are not recurring');
+ assert.equal(model.subscriptions([two[0],{...two[1],date:'2026-12-20'}],[]).length,0,'unrelated interval is not recurring');
+ assert.equal(model.subscriptions([two[0],{...two[1],account:'Other Card'}],[]).length,0,'separate accounts do not create a candidate');
+ const free=two.map(x=>({...x,key:x.key+'-free',merchant:'테스트 무료 주문',amount:0}));
+ assert.equal(model.subscriptions(free,[]).length,0,'free orders do not create paid recurring candidates');
+ assert.equal(model.spending(free,'2026-12').selected.length,1,'retain free orders in the ledger');
+ const legacy=JSON.stringify([free[0].account,free[0].merchant,0]);
+ assert.equal(model.subscriptions(free,[legacy])[0]?.confirmed,true,'explicitly confirmed records stay visible');
+ saved=JSON.stringify({spend:[...cases,...free],confirmed:[]});
+ globalThis.location.hash='#spend';
+ after.mountDashboard(model,{status:'ok',items:[]});
+ assert.match(els['#view'].innerHTML,/반복 결제 추정/);
+ assert.match(els['#view'].innerHTML,/2027-01-06/);
+ const recurringCard=els['#view'].innerHTML.split('<h2>정기 구독</h2>')[1]?.split('</section>')[0];
+ assert.ok(recurringCard);
+ assert.doesNotMatch(recurringCard,/테스트 무료 주문/);
+ console.log('15 checks passed: separate same-day purchases retain a tentative monthly estimate, free purchases excluded, ledger and confirmed records preserved.');
+
 }
 
 {
