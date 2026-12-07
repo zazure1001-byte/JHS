@@ -293,7 +293,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   function gradeEditor(){
     return '<section id="grade-editor" tabindex="-1"><h2>학기별 성적 입력</h2><p>4.5점 만점 기준입니다. 같은 학년도의 같은 학기를 저장하면 기존 성적이 수정됩니다.</p>'+
       '<form id="grade-form"><label>학년도<input required name="gradeYear" type="number" inputmode="numeric" min="1900" max="2100" step="1"></label>'+
-      '<label>학기<select required name="gradeTerm"><option value="1">1학기</option><option value="2">2학기</option></select></label>'+
+      '<label>학기<select required name="gradeTerm" aria-label="학기"><option value="1">1학기</option><option value="2">2학기</option></select></label>'+
       '<label>평점 (4.5 만점)<input required name="gradeScore" type="number" inputmode="decimal" min="0" max="4.5" step="0.01"></label>'+
       '<button>성적 저장</button></form>'+
       gradeRecords().map(r=>'<article class="gpa-entry"><h3>'+esc(semester(r))+'</h3>'+row('평점',r.score.toFixed(2)+' / 4.5')+
