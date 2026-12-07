@@ -2,6 +2,7 @@
 import argparse
 import base64
 import getpass
+import hashlib
 import json
 import os
 import shutil
@@ -46,8 +47,15 @@ def build(access, output):
     vault = {'access': {k: v for k, v in access.items() if k != 'public'}, 'key': b64(public.encrypt(key, wrap)),
              'iv': b64(iv), 'payload': b64(payload)}
     (output / 'dashboard.json').write_text(json.dumps(vault, separators=(',', ':')))
-    for path in (GATE / 'index.html', GATE / 'unlock.js', SITE / 'data.js', SITE / 'style.css'):
+    # A new stylesheet path prevents Pages/browser caches from mixing releases.
+    css = (SITE / 'style.css').read_bytes()
+    css_name = 'style.' + hashlib.sha256(css).hexdigest()[:16] + '.css'
+    (output / css_name).write_bytes(css)
+    entry = (GATE / 'index.html').read_text().replace('href="./style.css"', f'href="./{css_name}"', 1)
+    (output / 'index.html').write_text(entry)
+    for path in (GATE / 'unlock.js', SITE / 'data.js', SITE / 'style.css'):
         shutil.copyfile(path, output / path.name)
+
 
 
 if __name__ == '__main__':
