@@ -27,7 +27,7 @@ def enter(page, values, new=True):
             control.select_option(value)
         else:
             control.fill(value)
-    form.get_by_role("button").click()
+    form.locator('button[type="submit"]:not(#confirm-duplicate)').click()
     expect(page.get_by_role("status")).to_have_text("저장했습니다.")
 
 
@@ -55,6 +55,13 @@ def check(page):
                        ("2026-12-02", "이체"), ("2026-12-02", "카드대금")]:
         enter(page, dict(base, date=date, type=kind))
     enter(page, {"amount": "3000"}, new=False)
+    # Refreshes target the manager wrapper; the visible card still needs a gap from the form.
+    for width in (320, 360, 430, 1024):
+        page.set_viewport_size({"width": width, "height": 800})
+        editor = page.locator("main section").filter(has=page.locator("#entry-form")).bounding_box()
+        recurring = page.locator("#subscription-manager > section").bounding_box()
+        assert editor and recurring and recurring["y"] - (editor["y"] + editor["height"]) >= 17, width
+    page.set_viewport_size({"width": 360, "height": 800})
     page.get_by_role("button", name="내 구독으로 확인").click()
     expect(page.locator("main")).to_contain_text("확인한 구독")
     navigate(page, "홈")
