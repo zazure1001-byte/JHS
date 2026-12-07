@@ -106,7 +106,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   }
   function dateStages(r){
     return r.stages?.map(s=>({...s,date:s.at.slice(0,10),sortKey:s.at}))||
-      (r.deadline?[{action:'신청',date:r.deadline,sortKey:r.deadline+'T23:59:59+09:00'}]:[]);
+      (r.deadline?[{action:r.deadline_action==='선택 참여'?'선택 참여':'신청',date:r.deadline,sortKey:r.deadline+'T23:59:59+09:00'}]:[]);
   }
   function past(stage){
     return stage.at?Number(new Date())>=Date.parse(stage.at):stage.date<today;
