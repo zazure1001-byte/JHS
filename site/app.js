@@ -4,7 +4,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
   const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
   let month=current, timer, editing='';
-  let schoolScope='전체', schoolSearch='';
+  let schoolScope='전체';
   let state={finance:[],spend:[],confirmed:[],school:[],qs:null};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
@@ -173,27 +173,35 @@ export function mountDashboard({spending, subscriptions}, notice) {
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
    '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></section>';
   }
-  const scopes=['전체','학사','장학','마감 예정'];
+  const scopes=['전체','수업','학사','장학','마감예정'];
+  function noticeKind(r, manualKinds){
+    if(manualKinds.has(r.url))return manualKinds.get(r.url);
+    const title=r.title||'';
+    if(r.kind==='수업')return '수업';
+    if(/장학|등록금\s*(지원|감면)/u.test(title))return '장학';
+    if(/수강\s*(신청|정정|취소|변경|철회)|수업|휴강|보강|강의|기말\s*시험|중간\s*시험|과제|분반|시간표/u.test(title))return '수업';
+    return '학사';
+  }
   function filteredNotices(){
-    const query=schoolSearch.trim().toLocaleLowerCase();
-    const records=notices().filter(r=>(schoolScope==='전체'||schoolScope===r.kind||
-      (schoolScope==='마감 예정'&&r.deadline>=today))&&[r.title,r.target,r.documents].some(value=>String(value||'').toLocaleLowerCase().includes(query)));
+    const deadlineLimit=new Date(Date.parse(today)+7*86400000).toISOString().slice(0,10);
+    const manualKinds=new Map(state.school.filter(r=>scopes.slice(1,4).includes(r.kind)).map(r=>[r.url,r.kind]));
+    const records=notices().filter(r=>schoolScope==='전체'||(schoolScope==='마감예정'
+      ? typeof r.deadline==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.deadline)&&r.deadline>=today&&r.deadline<=deadlineLimit
+      : noticeKind(r,manualKinds)===schoolScope));
     const number=r=>Number(r.url.split('/').at(-2))||0;
-    records.sort((a,b)=>schoolScope==='마감 예정'?a.deadline.localeCompare(b.deadline):number(b)-number(a));
-    return records;
+    return records.sort((a,b)=>schoolScope==='마감예정'?a.deadline.localeCompare(b.deadline):number(b)-number(a));
   }
   function showNotices(){
     const rows=filteredNotices();
     view.querySelector('#notice-count').textContent=rows.length+'건';
-    view.querySelector('#notice-list').innerHTML=rows.length?rows.map(r=>'<article><small>'+esc(r.kind)+'</small><h3><a target="_blank" rel="noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+' ↗</a></h3>'+row('신청 마감',r.deadline||'원문 확인 필요')+'<details><summary>대상·서류 확인</summary><dl>'+
-   [['신청 대상',r.target],['필요 서류',r.documents],['휴학생',r.leave],['군 복무자',r.military],['마감 근거',r.evidence],...(r.summary?[['AI 요약',r.summary]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></details></article>').join(''):'<p class="empty">조건에 맞는 공지가 없습니다.</p>';
+    view.querySelector('#notice-list').innerHTML=rows.map(r=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+'</a></li>').join('');
+    view.querySelector('#notice-empty').hidden=rows.length>0;
     view.querySelectorAll('[data-scope]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scope===schoolScope)));
   }
   function school(){
-    return '<section><div class="section-head"><h2>학사·장학 공지</h2><small id="notice-count" aria-live="polite"></small></div>'+
-      '<input id="notice-search" type="search" aria-label="공지 검색" placeholder="제목 · 신청 대상 · 서류 검색" value="'+esc(schoolSearch)+'">'+
-      '<div class="filters" role="group" aria-label="공지 분류">'+scopes.map(scope=>'<button data-scope="'+scope+'">'+scope+'</button>').join('')+'</div><div id="notice-list"></div></section>'+
-      '<section><h2>'+esc(status())+'</h2><p>최근 조회 '+esc(time(notice.checked))+'<br>전체 게시판 최근 성공 '+esc(time(notice.success))+'</p><a href="https://physics.jnu.ac.kr/physics/13131/subview.do">학과 공지 ↗</a> · <a href="https://physics.jnu.ac.kr/physics/13135/subview.do">장학안내 ↗</a></section>';
+    return '<section><div class="section-head"><h2>공지 목록</h2><small id="notice-count" aria-live="polite"></small></div>'+
+      '<div class="filters" role="group" aria-label="공지 분류">'+scopes.map(scope=>'<button type="button" data-scope="'+scope+'">'+scope+'</button>').join('')+'</div>'+
+      '<ul id="notice-list"></ul><p id="notice-empty" class="empty" hidden>조건에 맞는 공지가 없습니다.</p></section>';
   }
   const areas=['finance','spend','qs','school'];
   function route(){
@@ -219,7 +227,6 @@ export function mountDashboard({spending, subscriptions}, notice) {
    view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(input?inputView(id):({home,finance,spend,qs,school}[id])());
    if(!input&&id==='school'){
      showNotices();
-     view.querySelector('#notice-search').oninput=e=>{schoolSearch=e.target.value;showNotices()};
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
    }
    if(input)bindEditor(id);
