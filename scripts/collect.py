@@ -49,6 +49,46 @@ def deadline(lines):
     return None, UNKNOWN
 
 
+# Only a labelled survey/diagnostic range; do not infer deadlines from titles,
+# event dates, or later plans mentioned after the first range.
+_SURVEY_LABEL = re.compile(r"^\s*(?:(?:[가-하]|\d{1,2})[.)]\s*|[·-]\s*)?(?:조사|진단)\s*기간\s*[:：]\s*")
+_DATE_PARTS = r"(?:((?:20\d{2}|['’]\d{2}))\s*[.년/-]\s*)?(?:(\d{1,2})\s*[.월/-]\s*)?(\d{1,2})(?=\s*(?:[.일(]|$))"
+
+
+def survey_date(text, start=None):
+    match = re.match(_DATE_PARTS, text.strip())
+    if not match:
+        return None
+    year, month, day = match.groups()
+    if not start and not (year and month):
+        return None
+    if year and not month:
+        return None
+    try:
+        return date(int(year[-2:])+2000 if year else start.year, int(month) if month else start.month, int(day))
+    except ValueError:
+        return None
+
+
+def survey_deadline(lines):
+    for line in lines:
+        label = _SURVEY_LABEL.match(line)
+        if not label:
+            continue
+        detail = line[label.end():].split("※", 1)[0]
+        parts = re.split(r"[~∼～]", detail, maxsplit=1)
+        if len(parts) != 2:
+            continue
+        start = survey_date(parts[0])
+        if start is None:
+            continue
+        end = survey_date(parts[1], start)
+        if end is not None and end >= start:
+            evidence = line.split("※", 1)[0].strip()
+            return end.isoformat(), evidence[:220]
+    return None, UNKNOWN
+
+
 def summary(lines):
     key = os.getenv("OPENAI_API_KEY")
     if not key:
@@ -93,8 +133,15 @@ def collect_board(kind, board):
         if not lines and not body[0].xpath(".//img") and not detail.xpath("//*[contains(@class,'view-file')]//a"):
             raise ValueError("Empty article")
         due, evidence = deadline(lines)
+        survey_due = None
+        if due is None:
+            survey_due, survey_evidence = survey_deadline(lines)
+            if survey_due:
+                due, evidence = survey_due, survey_evidence
         record = {"url": url, "kind": kind, "title": title, "deadline": due, "evidence": evidence,
-                  "target": field(lines, r"(?:신청|지원|선발)\s*대상"), "documents": field(lines, r"(?:필요|구비|제출)\s*서류")}
+                  "target": field(lines, r"(?:신청|지원|선발|조사|진단)\s*대상"), "documents": field(lines, r"(?:필요|구비|제출)\s*서류")}
+        if survey_due:
+            record["deadline_action"] = "선택 참여"
         for prop, term in [("leave", "휴학생"), ("military", "군 복무자")]:
             record[prop] = next((l[:220] for l in lines if re.search(term.replace(" ", r"\s*")+r"(?:도|은|는|의 경우)?\s*(?:신청|지원)\s*(?:가능|불가)", l)), UNKNOWN)
         record["summary"] = summary(lines) if lines else ""
