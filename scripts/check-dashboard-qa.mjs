@@ -329,3 +329,29 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  assert.equal(runResult.writes,0);
  console.log('12 checks passed: stable subscription identity, no stale ledger overwrite, concurrent confirmation and retained transaction draft.');
 }
+
+{
+ const items=[
+  {url:'https://example.test/2140/1/view',kind:'학사',title:'선택 조사 A',deadline:'2026-12-09',deadline_action:'선택 참여',target:'재학 중인 학부생'},
+  {url:'https://example.test/2140/2/view',kind:'학사',title:'선택 진단 B',deadline:'2026-12-11',deadline_action:'선택 참여',target:'재학 중인 학부생'},
+  {url:'https://example.test/2140/3/view',kind:'장학',title:'기존 장학 공지',deadline:'2027-01-07'}
+ ];
+ const els={},inner={},ev={};
+ const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+ globalThis.document={addEventListener(){},querySelector:k=>['#month','#research'].includes(k)?null:(els[k]??=node())};
+ globalThis.window={addEventListener:(k,f)=>ev[k]=f,scrollTo(){}};
+ globalThis.localStorage={getItem:()=>null};
+ globalThis.location={hash:'#home'};
+ const RealDate=Date;globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:['2026-12-07T00:00:00Z']));}};
+ try{
+  after.mountDashboard({spending:()=>({total:null,groups:new Map(),selected:[]}),subscriptions:()=>[]},{status:'ok',items});
+  assert.match(els['#view'].innerHTML,/12월 9일 · 시간 미확인/);
+  assert.match(els['#view'].innerHTML,/선택 참여 · 선택 조사 A/);
+  assert.match(els['#view'].innerHTML,/12월 11일 · 시간 미확인/);
+  assert.match(els['#view'].innerHTML,/신청 · 기존 장학 공지/);
+  location.hash='#school';ev.hashchange();
+  assert.match(inner['#notice-list'].innerHTML,/선택 참여 마감/);
+  assert.match(inner['#notice-list'].innerHTML,/재학 중인 학부생/);
+ }finally{globalThis.Date=RealDate}
+ console.log('6 checks passed: optional surveys, unknown clock time and scholarship shown together.');
+}
