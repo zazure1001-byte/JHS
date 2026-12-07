@@ -355,3 +355,67 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  }finally{globalThis.Date=RealDate}
  console.log('6 checks passed: optional surveys, unknown clock time and scholarship shown together.');
 }
+
+{
+ const events={}, els={}, nodes={}, formEvents={};
+ const r={key:'a',date:'2026-12-06',account:'테스트 카드',type:'구매',merchant:'테스트',category:'기타',amount:1000};
+ const other={...r,key:'b',amount:2000};
+ let saved=JSON.stringify({spend:[r,other]}),writes=0;
+ const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(nodes[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+ const view=node();
+ const setup=(markup)=>{
+   for(const key of Object.keys(nodes))delete nodes[key];
+   if(!markup.includes('id="entry-form"'))return;
+   const form=node(), draftElements=[...markup.matchAll(/<input name="([^"]+)"[^>]+value="([^"]*)"/g)].map(([,name,value])=>({name,value}));
+   if(markup.includes('name="type"')){
+    const match=markup.match(/<option selected>([^<]+)/);
+    draftElements.push({name:'type',value:match?.[1]||'구매'});
+   }
+   form.elements=draftElements;form.addEventListener=(k,f)=>formEvents[k]=f;
+   nodes['#entry-form']=form;
+ };
+ Object.defineProperty(view,'innerHTML',{set(s){this.markup=s;setup(s)},get(){return this.markup}});
+ globalThis.document={addEventListener(){},querySelector:k=>['#month','#research'].includes(k)?null:(k==='#view'?view:(els[k]??=node()))};
+ globalThis.window={addEventListener:(k,f)=>events[k]=f,scrollTo(){}};
+ globalThis.localStorage={getItem:()=>saved,setItem:(_k,v)=>{saved=v;writes++}};
+ globalThis.location={hash:'#pickle/spend'};
+ const PreviousFormData=globalThis.FormData;
+ globalThis.FormData=class {constructor(form){this.form=form} [Symbol.iterator](){return this.form.elements.map(e=>[e.name,e.value])[Symbol.iterator]();}};
+ after.mountDashboard({spending:()=>({total:null,groups:new Map(),selected:[]}),subscriptions:()=>[]},{status:'ok',items:[]});
+ const go=hash=>{location.hash=hash;events.hashchange()};
+ const select=value=>nodes['#edit-record'].onchange({target:{value}});
+ const field=name=>nodes['#entry-form'].elements.find(e=>e.name===name);
+ const edit=(name,value)=>{field(name).value=value;formEvents.input?.()};
+ const submit=()=>nodes['#entry-form'].onsubmit({preventDefault(){}});
+ select('a');
+ edit('amount','1200');
+ go('#finance');go('#pickle/spend');
+ assert.equal(field('amount').value,'1200','route roundtrip restores edited transaction draft');
+ assert.equal(writes,0,'draft stays in memory');
+ assert.equal(nodes['[data-draft-hint]'].hidden,false);
+ select('b');edit('amount','2200');
+ select('a');assert.equal(field('amount').value,'1200');
+ select('b');assert.equal(field('amount').value,'2200','each record keeps its own draft');
+ go('#home');
+ saved=JSON.stringify({spend:[{...r,amount:1300},other]});
+ events.storage({key:'JHS:dashboard:v1',newValue:saved});
+ go('#pickle/spend'); select('a');
+ submit();
+ assert.match(nodes['#form-feedback'].textContent,/다른 탭/);
+ assert.equal(JSON.parse(saved).spend[0].amount,1300,'returning to draft does not reset its original conflict baseline');
+ assert.equal(field('amount').value,'1200');
+ nodes['[data-discard-draft]'].onclick();
+ assert.equal(field('amount').value,'1300');
+ assert.equal(nodes['[data-draft-hint]'].hidden,true);
+ edit('amount','1400');submit();
+ assert.equal(JSON.parse(saved).spend[0].amount,1400);
+ go('#finance');go('#pickle/spend');
+ assert.equal(field('amount').value,'1400');
+ assert.equal(nodes['[data-draft-hint]'].hidden,true,'saved draft is cleared');
+ select('');edit('merchant','새 매장 초안');
+ go('#pickle/finance');edit('name','새 계좌 초안');
+ go('#pickle/spend');assert.equal(field('merchant').value,'새 매장 초안');
+ go('#pickle/finance');assert.equal(field('name').value,'새 계좌 초안');
+ globalThis.FormData=PreviousFormData;
+ console.log('15 checks passed: draft retention by route and record, unchanged storage, explicit discard, concurrent save and successful save cleanup.');
+}
