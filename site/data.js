@@ -55,30 +55,35 @@ export function merge(old,source,type){
 }
 export function spending(rows,month){
  const selected=rows.filter(r=>r.date.startsWith(month)),groups=new Map();
- let total=0;
+ let total=0, included=0;
  for(const r of selected){
   if(!['구매','환불'].includes(r.type))continue;
+  included++;
   const value=r.type==='구매'?r.amount:-r.amount;
   total+=value;groups.set(r.category,(groups.get(r.category)||0)+value);
  }
- return {total:selected.length?total:null,groups,selected};
+ return {total:included?total:null,groups,selected};
 }
 export function subscriptions(rows,confirmed){
- const groups=new Map(),out=[];
+ const groups=new Map(),out=[],confirmedKeys=new Set(confirmed);
  for(const r of rows.filter(r=>r.type==='구매')){
   const key=JSON.stringify([r.account,r.merchant,r.amount]);
+  if(!(r.amount>0)&&!confirmedKeys.has(key))continue;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(r);
  }
  for(const [key,list] of groups){
   list.sort((a,b)=>b.date.localeCompare(a.date));
-  const [last,previous]=list;
+  const [last]=list;
+  // Separate purchases on the same day are one date of recurrence evidence, not one ledger row.
+  const previous=list.find(r=>r.date!==last.date);
   const gap=previous?(Date.parse(last.date)-Date.parse(previous.date))/86400000:0;
-  if(!confirmed.includes(key)&&(gap<26||gap>35||last.date.slice(0,7)===previous?.date.slice(0,7)))continue;
+  const isConfirmed=confirmedKeys.has(key);
+  if(!isConfirmed&&(gap<26||gap>35||last.date.slice(0,7)===previous?.date.slice(0,7)))continue;
   const next=new Date(last.date);const day=next.getUTCDate();
   next.setUTCDate(1);next.setUTCMonth(next.getUTCMonth()+2);next.setUTCDate(0);
   next.setUTCDate(Math.min(day,next.getUTCDate()));
-  out.push({key,last,next:next.toISOString().slice(0,10),confirmed:confirmed.includes(key)});
+  out.push({key,last,next:next.toISOString().slice(0,10),confirmed:isConfirmed});
  }
  return out;
 }

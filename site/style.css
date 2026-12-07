@@ -39,7 +39,7 @@ i{font-style:normal}.card-title i{color:inherit;font-size:17px}
 .card:hover,.agenda-item:hover{border-color:#9cabbf}
 small,.muted,footer,.empty p,.input-head p{color:var(--muted)}
 small,footer{font-size:13px}p{line-height:1.65}
-section{padding:clamp(16px,2.4vw,30px)}section+section,.agenda,.input-tabs+section{margin-top:18px}
+section{padding:clamp(16px,2.4vw,30px)}section+section,.agenda,.input-tabs+section,#subscription-manager>section{margin-top:18px}
 .columns{align-items:start}.columns>section{margin-top:0}
 section>h2,.section-head{margin-bottom:18px}
 .section-head>a,.text-link{color:var(--blue);font-size:14px;font-weight:650}
