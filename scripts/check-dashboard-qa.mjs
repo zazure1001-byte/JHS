@@ -492,3 +492,61 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  }finally{globalThis.Date=RealDate}
  console.log('13 checks passed: past, today and future estimates at Seoul midnight, recent evidence and retained input.');
 }
+
+{
+ const RealDate=Date;
+ let clock='2027-01-07T08:00:00Z';
+ globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]));}};
+ const urls=['2148/1061460','2140/1061383'].map(f=>'https://physics.jnu.ac.kr/bbs/physics/'+f+'/artclView.do');
+ const base=urls.map(url=>({url,kind:'장학',title:'국가장학금 1차 공지',deadline:'2027-01-07',evidence:'신청 1월 7일 18:00'}));
+ const boot=(edits,items=base)=>{
+  const els={},ev={},inner={};
+  const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+  globalThis.document={visibilityState:'visible',addEventListener:(k,f)=>ev[k]=f,querySelector:k=>['#month','#research'].includes(k)?null:(els[k]??=node())};
+  globalThis.window={addEventListener:(k,f)=>ev[k]=f,scrollTo(){}};
+  globalThis.localStorage={getItem:()=>JSON.stringify({school:edits})};
+  globalThis.location={hash:'#home'};
+  after.mountDashboard({spending:()=>({total:null,groups:new Map(),selected:[]}),subscriptions:()=>[]},{status:'ok',items});
+  return {home:()=>els['#view'].innerHTML,focus:()=>ev.focus(),detail:()=>{location.hash='#school';ev.hashchange();return inner['#notice-list'].innerHTML;},count:()=>inner['#notice-count'].textContent};
+ };
+ try {
+  let page=boot([{url:urls[1],deadline:'2027-01-08',evidence:'합성 정정: 1월 8일'}]);
+  assert.equal((page.home().match(/class="agenda-item"/g)||[]).length,1);
+  assert.match(page.home(),/1월 8일 · 시간 미확인/);
+  assert.doesNotMatch(page.home(),/1월 7일 18:00/);
+  let detail=page.detail();
+  assert.equal(page.count(),'1건');
+  assert.match(detail,/1월 8일 · 시간 미확인/);
+  assert.match(detail,/1월 14일 18:00 \(한국시간\)/);
+  assert.match(detail,/신청 마감 · 이 브라우저에서 수정/);
+  assert.match(detail,/합성 정정: 1월 8일/);
+  assert.ok(detail.includes(urls[0])&&detail.includes(urls[1])&&detail.includes('seqNo=21508'));
+  clock='2027-01-08T15:00:00Z';page.focus();
+  detail=page.detail();
+  assert.match(detail,/신청 마감됨/);
+  assert.doesNotMatch(detail,/동의 마감됨/);
+
+  clock='2027-01-07T09:01:00Z';
+  page=boot([{url:urls[0],evidence:'합성 정정: 1월 7일 19:00'}]);
+  assert.match(page.home(),/1월 7일 · 시간 미확인/);
+  assert.doesNotMatch(page.home(),/1월 7일 18:00/);
+  detail=page.detail();
+  assert.match(detail,/합성 정정: 1월 7일 19:00/);
+  assert.match(detail,/1월 14일 18:00 \(한국시간\)/);
+
+  page=boot([{url:urls[0],deadline:'2027-01-08'},{url:urls[1],deadline:'2027-01-09'}]);
+  assert.match(page.home(),/국가장학금 신청 마감 원문 확인 필요/);
+  detail=page.detail();
+  assert.equal(page.count(),'1건');
+  assert.match(detail,/신청 마감<\/span><b>원문 확인 필요/);
+  assert.match(detail,/1월 14일 18:00 \(한국시간\)/);
+
+  page=boot([], [base[0],{...base[1],deadline:'2027-01-09'}]);
+  assert.match(page.home(),/국가장학금 신청 마감 원문 확인 필요/);
+  assert.match(page.detail(),/동의 마감/);
+  page=boot([{url:urls[0],target:'대상만 바꾼 경우'}]);
+  assert.doesNotMatch(page.home(),/원문 확인 필요/);
+  assert.match(page.detail(),/1월 7일 18:00 \(한국시간\)/);
+ } finally {globalThis.Date=RealDate}
+ console.log('23 checks passed: one program through edits, evidence-only time changes, preserved official follow-up, and conflicting dates.');
+}
