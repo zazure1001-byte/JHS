@@ -58,13 +58,19 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
 
         expect(page.locator('footer')).to_be_hidden()  # input screen
         for tab in (page, second_tab):
-            expect(tab.get_by_role('button', name='이 기기 로그아웃')).to_have_count(0)
+            expect(tab.get_by_role('button', name='이 기기 로그아웃')).to_be_hidden()
         page.get_by_role('navigation').get_by_role('link', name='홈', exact=True).click()
         expect(page.locator('footer')).to_be_visible()
         expect(page.locator('footer')).to_contain_text('한국 시간')
+        expect(page.get_by_role('button', name='이 기기 로그아웃')).to_be_visible()
         for name in ('금융', '소비 현황', 'QS 연구소', '행정·학사'):
             page.get_by_role('navigation').get_by_role('link', name=name, exact=True).click()
             expect(page.locator('footer')).to_be_hidden()
+            expect(page.get_by_role('button', name='이 기기 로그아웃')).to_be_hidden()
         page.get_by_role('navigation').get_by_role('link', name='홈', exact=True).click()
         expect(page.locator('footer')).to_be_visible()
+        page.get_by_role('button', name='이 기기 로그아웃').click()
+        for tab in (page, second_tab):
+            expect(tab.get_by_label('입장 비밀번호')).to_be_visible()
+            expect(tab.locator('nav')).to_have_count(0)
         context.close()
