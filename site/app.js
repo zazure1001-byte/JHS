@@ -6,6 +6,8 @@ export function mountDashboard({spending, subscriptions}, notice) {
   const storageKey='JHS:dashboard:v1';
   let month=current, manualMonth=false, timer, editing='';
   let schoolScope='전체', schoolSearch='';
+  const drafts=new Map(), editorSelection=new Map();
+  let activeDraft=null;
   // Verified exception for this exact round, not a heuristic for other notices.
   const scholarshipSources=[
     'https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do',
@@ -33,6 +35,41 @@ export function mountDashboard({spending, subscriptions}, notice) {
     if(!sameRecord(before,latest))throw Error('다른 탭에서 이 항목이 바뀌어 저장하지 않았습니다. 입력을 복사한 뒤 항목을 다시 열어 최신 내용과 비교하세요.');
   }
   const feedback='<p id="form-feedback" role="alert" hidden></p>';
+  const draftHint='<p class="muted" data-draft-hint hidden>작성 중인 내용은 이 탭에서만 유지됩니다. 새로고침하면 사라집니다.</p>'+
+    '<button type="button" data-discard-draft hidden>초안 지우고 최신 기록 보기</button>';
+  function fieldValues(form){
+    return Object.fromEntries([...form.elements].filter(el=>el.name&&!el.disabled).map(el=>[el.name,el.value]));
+  }
+  function retainDraft(){
+    if(!activeDraft)return;
+    const {form,key,initial,before}=activeDraft, values=fieldValues(form);
+    if(sameRecord(initial,values))drafts.delete(key);
+    else drafts.set(key,{values,initial,before});
+    activeDraft=null;
+  }
+  function clearDraft(){
+    if(activeDraft)drafts.delete(activeDraft.key);
+    activeDraft=null;
+  }
+  function prepareDraft(form,type,selection,before){
+    if(!form.elements)return before;
+    const key=JSON.stringify([type,selection]), old=drafts.get(key);
+    const initial=old?.initial??fieldValues(form);
+    if(old)for(const input of form.elements){
+      if(Object.hasOwn(old.values,input.name))input.value=old.values[input.name];
+    }
+    activeDraft={form,key,initial,before:old?old.before:before};
+    const hint=form.querySelector('[data-draft-hint]'), discard=form.querySelector('[data-discard-draft]');
+    const update=()=>{const clean=sameRecord(initial,fieldValues(form));hint.hidden=clean;discard.hidden=clean;};
+    form.addEventListener('input',update);
+    form.addEventListener('change',update);
+    update();
+    discard.onclick=()=>{
+      try{state=readState();clearDraft();render();message('최신 기록을 불러왔습니다.')}
+      catch(error){formFeedback(error)}
+    };
+    return activeDraft.before;
+  }
   function formFeedback(error){
     const el=view.querySelector('#form-feedback');
     el.hidden=!error;
@@ -158,13 +195,13 @@ export function mountDashboard({spending, subscriptions}, notice) {
     return '<section><h2 id="entry-heading" tabindex="-1">'+title+' 입력·수정</h2>'+
       '<label>편집할 항목<select id="edit-record"><option value="">새로 입력</option>'+options+'</select></label>'+
       '<form id="entry-form">'+fields+feedback+'<button type="submit">'+title+' 저장</button>'+
-      (type==='spend'?'<button type="submit" id="confirm-duplicate" aria-describedby="form-feedback" hidden>별개 거래로 저장</button>':'')+'</form></section>';
+      (type==='spend'?'<button type="submit" id="confirm-duplicate" aria-describedby="form-feedback" hidden>별개 거래로 저장</button>':'')+draftHint+'</form></section>';
   }
   function bindEditor(type) {
     const form=view.querySelector('#entry-form');
     if(!form)return;
-    view.querySelector('#edit-record').onchange=e=>{editing=e.target.value;render()};
-    const before=state[type], selected=editing;
+    view.querySelector('#edit-record').onchange=e=>{editing=e.target.value;editorSelection.set(type,editing);render()};
+    const selected=editing, before=prepareDraft(form,type,selected,state[type]);
     const getKey=r=>type==='school'?r.url:r.key;
     const duplicate=type==='spend'?view.querySelector('#confirm-duplicate'):null;
     let pendingDuplicate=null;
@@ -233,6 +270,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
         save({...latest,[type]:items,[type+'Time']:new Date().toISOString()});
         if(type==='spend'){month=data.date.slice(0,7);manualMonth=month!==current;}
         editing=type==='school'?record.url:record.key;
+        editorSelection.set(type,editing);clearDraft();
         render();message('저장했습니다.');
       }catch(error){formFeedback(error)}
     };
@@ -311,7 +349,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
    const q=state.qs;
    return '<section><h2 id="entry-heading" tabindex="-1">검증 기록 입력·수정</h2><form id="research">'+
    [['strategy','확정 전략','text'],['date','검증일','date'],['start','검증 시작일','date'],['end','검증 종료일','date'],['result','개선 후보와의 비교 결과','text']].map(([k,label,t])=>'<label>'+label+' <input required name="'+k+'" type="'+t+'" value="'+esc(q?.[k])+'"></label>').join('')+
-   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+feedback+'<button>검증 기록 저장</button></form></section>';
+   '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+feedback+'<button>검증 기록 저장</button>'+draftHint+'</form></section>';
   }
   const scopes=['전체','학사','장학','마감 예정'];
   function filteredNotices(){
@@ -348,6 +386,7 @@ export function mountDashboard({spending, subscriptions}, notice) {
       (id==='qs'?researchEditor():editor(id))+(id==='spend'?'<div id="subscription-manager">'+recurring(true)+'</div>':'');
   }
   function render(){
+   retainDraft();
    shownDeadlineState=deadlineState();
    const {id,input}=route();
    const title=input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
@@ -368,10 +407,10 @@ export function mountDashboard({spending, subscriptions}, notice) {
    if(picker)picker.onchange=()=>{month=picker.value||current;manualMonth=month!==current;render()};
    if(input&&id==='spend')bindSubscriptions();
    const form=document.querySelector('#research');
-   const beforeQS=state.qs;
+   const beforeQS=form?prepareDraft(form,'qs','',state.qs):state.qs;
    if(form)form.onsubmit=e=>{e.preventDefault();formFeedback();const q=Object.fromEntries(new FormData(form));
    if(q.start>q.end||q.end>q.date||q.date>today){formFeedback(Error('검증 기간과 검증일 순서를 확인하세요.'));return}
-   try{const latest=readState();checkUnchanged(beforeQS,latest.qs);save({...latest,qs:q});render();message('검증 기록을 연결했습니다.')}catch(error){formFeedback(error)}};
+   try{const latest=readState();checkUnchanged(beforeQS,latest.qs);save({...latest,qs:q});clearDraft();render();message('검증 기록을 연결했습니다.')}catch(error){formFeedback(error)}};
   }
   function syncCalendar(){
     const next=dateInSeoul();
@@ -398,7 +437,9 @@ export function mountDashboard({spending, subscriptions}, notice) {
     if(!route().input)render();
   });
   window.addEventListener('hashchange',()=>{
-    editing='';syncCalendar();render();
+    const next=route();
+    editing=next.input?(editorSelection.get(next.id)||''):'';
+    syncCalendar();render();
     const heading=view.querySelector(route().input?'#entry-heading':'#page-heading');
     heading?.focus?.({preventScroll:true});
     window.scrollTo(0,0);
