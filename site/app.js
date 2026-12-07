@@ -5,7 +5,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
   let month=current, timer, editing='', subscriptionEditing='';
   let schoolScope='전체';
-  let state={finance:[],spend:[],confirmed:[],school:[],qs:null,manualSubscriptions:[]};
+  let state={finance:[],spend:[],confirmed:[],school:[],qs:null,manualSubscriptions:[],grades:[]};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
   function message(s){const el=document.querySelector('#message');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',5500)}
@@ -261,6 +261,81 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     {id:'certificates',title:'증명',path:'포털 · 서비스데스크 · 인터넷증명 · 인터넷증명발급',url:'https://portal.jnu.ac.kr/',action:'포털에서 증명 발급',icon:'<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8m-8 4h8"/>'},
     {id:'eclass',title:'e클래스',path:'수강 과목 · 강의 자료 · 과제',url:'https://sel.jnu.ac.kr/',action:'e클래스 열기',icon:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-8 7h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>'}
   ];
+  const gradeMax=4.5;
+  function gradeRecords(records=state.grades){
+    return records.slice().sort((a,b)=>a.year-b.year||a.term-b.term);
+  }
+  function semester(r){return r.year+'년 '+r.term+'학기';}
+  function gradeHistory(){
+    const grades=gradeRecords(),width=Math.max(336,42+grades.length*76);
+    const left=33,right=width-9,top=24,bottom=146;
+    const y=value=>bottom-(bottom-top)*value/gradeMax;
+    const slot=(right-left)/Math.max(1,grades.length);
+    const barWidth=Math.min(56,slot*.53),colors=['rose','blue','amber'];
+    const grid=[4.5,3,1.5,0].map(v=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'"/>'+
+      '<text x="'+(left-7)+'" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>').join('');
+    const bars=grades.map((r,i)=>{
+      const x=left+slot*(i+.5),height=bottom-y(r.score),score=r.score.toFixed(2);
+      return '<g class="gpa-point '+colors[i%colors.length]+'">'+(height>0?
+        '<rect class="gpa-bar" x="'+(x-barWidth/2)+'" y="'+y(r.score)+'" width="'+barWidth+'" height="'+height+'"/>':
+        '<line class="gpa-zero" x1="'+(x-barWidth/2)+'" x2="'+(x+barWidth/2)+'" y1="'+bottom+'" y2="'+bottom+'"/>')+
+        '<text class="gpa-score" x="'+x+'" y="'+(y(r.score)-7)+'" text-anchor="middle">'+score+'</text>'+
+        '<text x="'+x+'" y="167" text-anchor="middle">'+esc(r.year+' '+r.term+'학기')+'</text></g>';
+    }).join('');
+    const label=grades.length?'학기별 평점, 4.5점 만점: '+grades.map(r=>semester(r)+' '+r.score.toFixed(2)).join(', '):'학기별 평점. 입력된 성적 없음.';
+    return '<div class="gpa-history"><div class="section-head"><h3>성적(이력)</h3>'+
+      '<a href="#pickle/school/grades">성적 입력</a></div>'+
+      '<div class="gpa-plot"'+(grades.length>4?' tabindex="0" role="region" aria-label="성적 그래프 가로 스크롤"':'')+'>'+
+      '<svg class="gpa-chart'+(grades.length>4?' gpa-chart-many':'')+'" viewBox="0 0 '+width+' 181" width="'+width+'" height="181" role="img" aria-label="'+esc(label)+'">'+
+      grid+'<line x1="'+left+'" x2="'+left+'" y1="'+top+'" y2="'+bottom+'"/>'+bars+
+      (grades.length?'':'<text class="gpa-empty" x="'+((left+right)/2)+'" y="89" text-anchor="middle">아직 입력한 성적이 없습니다</text>')+'</svg></div></div>';
+  }
+  function gradeEditor(){
+    return '<section id="grade-editor" tabindex="-1"><h2>학기별 성적 입력</h2><p>4.5점 만점 기준입니다. 같은 학년도의 같은 학기를 저장하면 기존 성적이 수정됩니다.</p>'+
+      '<form id="grade-form"><label>학년도<input required name="gradeYear" type="number" inputmode="numeric" min="1900" max="2100" step="1"></label>'+
+      '<label>학기<select required name="gradeTerm"><option value="1">1학기</option><option value="2">2학기</option></select></label>'+
+      '<label>평점 (4.5 만점)<input required name="gradeScore" type="number" inputmode="decimal" min="0" max="4.5" step="0.01"></label>'+
+      '<button>성적 저장</button></form>'+
+      gradeRecords().map(r=>'<article class="gpa-entry"><h3>'+esc(semester(r))+'</h3>'+row('평점',r.score.toFixed(2)+' / 4.5')+
+        '<button type="button" data-edit-grade="'+r.year+'-'+r.term+'" aria-label="'+esc(semester(r)+' 수정')+'">수정</button> '+
+        '<button type="button" data-delete-grade="'+r.year+'-'+r.term+'" aria-label="'+esc(semester(r)+' 삭제')+'">삭제</button></article>').join('')+'</section>';
+  }
+  function writeGrade(year,term,value){
+    const latest={...state,...JSON.parse(localStorage.getItem(storageKey)||'{}')};
+    const grades=latest.grades.filter(r=>r.year!==year||r.term!==term);
+    if(value!==null)grades.push({year,term,score:value});
+    save({...latest,grades:gradeRecords(grades)});
+  }
+  function bindGradeEditor(){
+    const form=view.querySelector('#grade-form');
+    if(!form)return;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const data=new FormData(form),year=Number(data.get('gradeYear')),term=Number(data.get('gradeTerm'));
+      const raw=String(data.get('gradeScore')??''),score=Number(raw);
+      if(!Number.isInteger(year)||year<1900||year>2100||![1,2].includes(term)||!raw||!Number.isFinite(score)||
+         score<0||score>gradeMax||Math.abs(score*100-Math.round(score*100))>1e-8){
+        message('학년도와 학기를 선택하고, 평점은 0~4.5 사이에서 소수 둘째 자리까지 입력하세요.');return;
+      }
+      try{writeGrade(year,term,score);render();message('성적을 저장했습니다.');}
+      catch(error){message('성적을 저장하지 못했습니다. 브라우저 저장 공간을 확인하세요.');}
+    };
+    view.querySelectorAll('[data-edit-grade]').forEach(btn=>btn.onclick=()=>{
+      const [year,term]=btn.dataset.editGrade.split('-').map(Number),record=state.grades.find(r=>r.year===year&&r.term===term);
+      if(!record)return;
+      form.elements.gradeYear.value=year;
+      form.elements.gradeTerm.value=term;
+      form.elements.gradeScore.value=record.score.toFixed(2);
+      form.elements.gradeScore.focus();
+      form.elements.gradeScore.select();
+    });
+    view.querySelectorAll('[data-delete-grade]').forEach(btn=>btn.onclick=()=>{
+      const [year,term]=btn.dataset.deleteGrade.split('-').map(Number);
+      if(!window.confirm(semester({year,term})+' 성적을 삭제할까요?'))return;
+      try{writeGrade(year,term,null);render();message('성적을 삭제했습니다.');}
+      catch(error){message('성적을 삭제하지 못했습니다.');}
+    });
+  }
   function schoolOverview(){
     const status=academicStatus;
     const summary=status?'<div class="school-state-line"><strong>'+esc(status.status)+'</strong><span>'+esc(status.year)+' · '+esc(status.major)+'</span></div>'+
@@ -270,12 +345,14 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
         '<a href="#school/'+s.id+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
       '<div class="school-services">'+schoolServices.map(s=>'<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+
-        esc(s.title)+'</h2><p>'+esc(s.path)+'</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
+        esc(s.title)+'</h2>'+(s.id==='grades'?gradeHistory():'')+'<p>'+esc(s.path)+'</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
   }
   function scrollToSchoolService(){
-    const [page,area]=location.hash.slice(1).split('/');
-    if(page!=='school'||!schoolServices.some(s=>s.id===area))return false;
-    const target=document.getElementById('academic-'+area);
+    const [page,area,detail]=location.hash.slice(1).split('/');
+    const id=page==='pickle'&&area==='school'&&detail==='grades'?'grade-editor':
+      page==='school'&&schoolServices.some(s=>s.id===area)?'academic-'+area:'';
+    if(!id)return false;
+    const target=document.getElementById(id);
     if(!target)return false;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'start'});
@@ -296,7 +373,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
     return '<div class="input-head"><p>이 브라우저에서 저장하면 대시보드에 반영됩니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
       '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
-      (id==='qs'?researchEditor():editor(id))+(id==='spend'?subscriptionEditor()+recurring(true):'');
+      (id==='qs'?researchEditor():editor(id))+(id==='spend'?subscriptionEditor()+recurring(true):id==='school'?gradeEditor():'');
   }
   function render(){
    const {id,input}=route();
@@ -313,7 +390,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
      showNotices();
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
    }
-   if(input){bindEditor(id);if(id==='spend')bindSubscriptionEditor();}
+   if(input){bindEditor(id);if(id==='spend')bindSubscriptionEditor();if(id==='school')bindGradeEditor();}
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;render()};
    view.querySelectorAll('[data-sub]').forEach(btn=>btn.onclick=()=>{const s=subscriptions(state.spend,state.confirmed)[Number(btn.dataset.sub)];

@@ -128,3 +128,20 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 .school-service p{margin:0;color:var(--muted)}
 .school-service-link{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:650}
 @media(min-width:620px){.school-shortcuts{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+.gpa-history{margin:12px 0}
+.gpa-history .section-head{flex-wrap:wrap;gap:2px 12px;margin:0}
+.gpa-history h3,.gpa-entry h3{margin:0}
+.gpa-plot{overflow-x:auto}
+.gpa-chart{display:block;width:100%;height:auto}
+.gpa-chart-many{width:auto;min-width:100%}
+.gpa-chart text{font:13px system-ui,sans-serif;fill:var(--muted)}
+.gpa-chart .gpa-score{font-weight:700;fill:var(--ink)}
+.gpa-chart .gpa-empty{font-weight:600}
+.gpa-chart line{stroke:#d3dcd9;stroke-width:1}
+.gpa-chart .rose{--bar-fill:#fce3eb;--bar-stroke:#a44967}
+.gpa-chart .blue{--bar-fill:#deedf9;--bar-stroke:#4774a0}
+.gpa-chart .amber{--bar-fill:#fbefcd;--bar-stroke:#86671d}
+.gpa-chart .gpa-bar{fill:var(--bar-fill);stroke:var(--bar-stroke);stroke-width:1.25}
+.gpa-chart .gpa-zero{stroke:var(--bar-stroke);stroke-width:2}
+#grade-editor{scroll-margin-block-start:16px}
