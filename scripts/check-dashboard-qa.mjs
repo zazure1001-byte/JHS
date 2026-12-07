@@ -446,3 +446,49 @@ console.log('6 checks passed: Korea month/year boundary, selected past month, an
  globalThis.FormData=PreviousFormData;
  console.log('15 checks passed: draft retention by route and record, unchanged storage, explicit discard, concurrent save and successful save cleanup.');
 }
+
+{
+ const src=await readFile(new URL('../site/data.js',import.meta.url));
+ const model=await import('data:text/javascript;base64,'+src.toString('base64'));
+ const make=(merchant,dates)=>dates.map((date,i)=>({key:merchant+i,date,account:'합성 카드',merchant,category:'구독',type:'구매',amount:12000}));
+ const old=make('오래된 합성 구독',['2026-03-30','2026-04-30']);
+ const recent=make('이달 결제 예정',['2026-11-07','2026-12-07']);
+ const future=make('다음 결제 예정',['2026-11-08','2026-12-08']);
+ const oldKey=model.subscriptions(old,[])[0].key;
+ const data={spend:[...old,...recent,...future],confirmed:[oldKey]};
+ const before='2027-01-06T14:59:59Z',today='2027-01-06T15:00:00Z',afterToday='2027-01-07T15:00:00Z';
+ let clock=before;
+ const RealDate=Date;
+ globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]));}};
+ try{
+  const events={},els={},inner={};
+  const node=()=>({innerHTML:'',textContent:'',classList:{toggle(){}},querySelector:k=>(inner[k]??=node()),querySelectorAll:()=>[],toggleAttribute(){}});
+  globalThis.document={addEventListener:(k,f)=>events[k]=f,visibilityState:'visible',querySelector:k=>['#month','#research'].includes(k)?null:(els[k]??=node())};
+  globalThis.window={addEventListener:(k,f)=>events[k]=f,scrollTo(){}};
+  globalThis.localStorage={getItem:()=>JSON.stringify(data),setItem:()=>assert.fail('review does not change records')};
+  globalThis.location={hash:'#spend'};
+  const card=(html,name)=>html.split('<h3>'+name+'</h3>')[1]?.split('</article>')[0]||'';
+  after.mountDashboard(model,{status:'ok',items:[]});
+  const view=els['#view'],html=()=>view.innerHTML;
+  const oldCard=card(html(),'오래된 합성 구독');
+  assert.match(oldCard,/지난 결제 추정일<\/span><b>2026-05-30/);
+  assert.doesNotMatch(oldCard,/다음 결제일/);
+  assert.match(oldCard,/최근 결제 기록<\/span><b>2026-04-30/);
+  assert.match(oldCard,/이후 결제 여부는 확인되지 않았습니다/);
+  assert.match(oldCard,/확인한 구독/);
+  assert.match(card(html(),'이달 결제 예정'),/다음 결제일 · 추정<\/span><b>2027-01-07/);
+  clock=today;events.focus();
+  assert.match(card(html(),'이달 결제 예정'),/오늘 결제일 · 추정<\/span><b>2027-01-07/);
+  assert.match(card(html(),'이달 결제 예정'),/반복 결제 추정/);
+  assert.match(card(html(),'다음 결제 예정'),/다음 결제일 · 추정<\/span><b>2027-01-08/);
+  location.hash='#pickle/spend';events.hashchange();
+  assert.match(html(),/오늘 결제일 · 추정/);
+  const form=inner['#entry-form'];form.draft='유지할 입력';
+  clock=afterToday;events.visibilitychange();
+  const manager=inner['#subscription-manager'].innerHTML;
+  assert.match(card(manager,'이달 결제 예정'),/지난 결제 추정일<\/span><b>2027-01-07/);
+  assert.match(card(manager,'다음 결제 예정'),/오늘 결제일 · 추정/);
+  assert.equal(form.draft,'유지할 입력');
+ }finally{globalThis.Date=RealDate}
+ console.log('13 checks passed: past, today and future estimates at Seoul midnight, recent evidence and retained input.');
+}
