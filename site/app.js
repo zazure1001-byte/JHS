@@ -259,6 +259,33 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
    '<label>검증 상태 <select name="status">'+['검증 완료','추가 검증 필요'].map(s=>'<option'+(q?.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label><button>검증 기록 저장</button></form></section>';
   }
   const scopes=['전체','수업','학사','장학','마감예정'];
+  const noticeReadKey='JHS:notices:read:v1';
+  function storedNoticeReads(){
+    try{
+      const rows=JSON.parse(localStorage.getItem(noticeReadKey)||'[]');
+      return new Set(Array.isArray(rows)?rows.filter(url=>typeof url==='string'):[]);
+    }catch{return new Set();}
+  }
+  let readNotices=storedNoticeReads();
+  function setNoticeReadStyle(link,isRead){
+    link.classList.toggle('notice-read',isRead);
+    if(isRead)link.setAttribute('aria-label',link.textContent+' (읽음)');
+    else link.removeAttribute('aria-label');
+  }
+  function bindNoticeReads(){
+    const list=view.querySelector('#notice-list');
+    const mark=event=>{
+      if(event.defaultPrevented||(event.type==='auxclick'&&event.button!==1))return;
+      const link=event.target.closest('a[href]');
+      if(!link||!list.contains(link))return;
+      const url=link.getAttribute('href');
+      readNotices=new Set([...readNotices,...storedNoticeReads(),url]);
+      setNoticeReadStyle(link,true);
+      try{localStorage.setItem(noticeReadKey,JSON.stringify([...readNotices]));}catch{}
+    };
+    list.addEventListener('click',mark);
+    list.addEventListener('auxclick',mark);
+  }
   function noticeKind(r, manualKinds){
     if(manualKinds.has(r.url))return manualKinds.get(r.url);
     const title=r.title||'';
@@ -279,7 +306,9 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   function showNotices(){
     const rows=filteredNotices();
     view.querySelector('#notice-count').textContent=rows.length+'건';
-    view.querySelector('#notice-list').innerHTML=rows.map(r=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+'</a></li>').join('');
+    const list=view.querySelector('#notice-list');
+    list.innerHTML=rows.map(r=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.title)+'</a></li>').join('');
+    list.querySelectorAll('a').forEach(link=>setNoticeReadStyle(link,readNotices.has(link.getAttribute('href'))));
     view.querySelector('#notice-empty').hidden=rows.length>0;
     view.querySelectorAll('[data-scope]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.scope===schoolScope)));
   }
@@ -507,6 +536,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
    if(!input&&id==='school'&&!gradeDetails){
      bindGradeChart();
      showNotices();
+     bindNoticeReads();
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
    }
    if(input){bindEditor(id);if(id==='spend')bindSubscriptionEditor();if(id==='school')bindGradeEditor();}
@@ -521,6 +551,11 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   }
   document.querySelector('#today').textContent=today.replaceAll('-','.');
   window.addEventListener('storage',event=>{
+    if(event.key===noticeReadKey){
+      readNotices=storedNoticeReads();
+      view.querySelectorAll('#notice-list a').forEach(link=>setNoticeReadStyle(link,readNotices.has(link.getAttribute('href'))));
+      return;
+    }
     if(event.key!==storageKey||!event.newValue)return;
     Object.assign(state,JSON.parse(event.newValue));
     if(!route().input)render();

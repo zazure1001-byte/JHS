@@ -106,8 +106,9 @@ meter::-webkit-meter-optimum-value{background:#357c70;border-radius:10px}
 meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 #notice-list{display:grid;gap:var(--space-1);list-style:none;margin:0;padding:0}
 #notice-list>li{min-width:0}
-#notice-list>li>a{display:flex;align-items:center;min-height:48px;padding:10px clamp(12px,2vw,18px);border:1px solid var(--line);border-radius:var(--control-radius);background:var(--paper);color:var(--ink);text-decoration:none;font-weight:650;word-break:normal;overflow-wrap:anywhere}
-#notice-list>li>a:hover{background:#edf2fa;border-color:#aab9d3;text-decoration:underline}
+#notice-list>li>a{display:flex;align-items:center;min-height:48px;padding:10px clamp(12px,2vw,18px);border:1px solid var(--line);border-radius:var(--control-radius);background:#fff;color:var(--ink);text-decoration:none;font-weight:650;word-break:normal;overflow-wrap:anywhere}
+#notice-list>li>a.notice-read{background:var(--paper)}
+#notice-list>li>a:hover{border-color:#aab9d3;text-decoration:underline}
 #notice-list>li>a:focus-visible{outline-offset:-3px}
 .filters{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 16px}
 .filters button{font-size:14px;border-radius:20px;background:#edf2ef;color:var(--ink);padding:6px 12px}
