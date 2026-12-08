@@ -25,19 +25,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install lxml==5.4.0 cryptography
+      - run: pip install lxml==5.4.0 cryptography yfinance==0.2.66 exchange-calendars==4.11.3 pandas==2.2.3
       - id: fetch
         continue-on-error: true
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python scripts/collect.py
-      - name: Preserve public snapshot
+      - name: Test closing-price cache rules
+        run: python scripts/test_qs_closes.py
+      - name: Read the last completed US session once
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[seed QS close]')
+        continue-on-error: true
+        run: python scripts/refresh_qs_closes.py
+      - name: Preserve public snapshots
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add -- site/notices.json
+          if test -f site/qs-closes.json; then git add -- site/qs-closes.json; fi
           if ! git diff --cached --quiet; then
-            git commit -m "Refresh public university notices"
+            git commit -m "Refresh public dashboard data"
             git push
           fi
       - name: Check mobile dashboard with synthetic records

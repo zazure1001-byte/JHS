@@ -43,7 +43,7 @@ def seal_school_status(public, status):
     return {'key': b64(public_key.encrypt(key, wrap)), 'iv': b64(iv), 'payload': b64(payload)}
 
 
-def build(access, output, school_status=None, qs_snapshot=None):
+def build(access, output, school_status=None, qs_snapshot=None, qs_closes=None):
     output.mkdir(parents=True, exist_ok=False)
     public = serialization.load_der_public_key(base64.b64decode(access['public']))
     key, iv = AESGCM.generate_key(bit_length=256), os.urandom(12)
@@ -55,6 +55,8 @@ def build(access, output, school_status=None, qs_snapshot=None):
         dashboard['schoolStatus'] = school_status
     if qs_snapshot is not None:
         dashboard['qsSnapshot'] = qs_snapshot
+    if qs_closes is not None:
+        dashboard['qsCloses'] = qs_closes
     dashboard_json = json.dumps(dashboard, ensure_ascii=False).encode()
     payload = AESGCM(key).encrypt(iv, dashboard_json, None)
     vault = {'access': {k: v for k, v in access.items() if k != 'public'}, 'key': b64(public.encrypt(key, wrap)),
@@ -93,4 +95,6 @@ if __name__ == '__main__':
         status = json.loads(status_path.read_text()) if status_path.is_file() else None
         qs_path = GATE / 'qs-snapshot.json'
         qs_snapshot = json.loads(qs_path.read_text()) if qs_path.is_file() else None
-        build(json.loads(args.access.read_text()), args.output, status, qs_snapshot)
+        closes_path = SITE / 'qs-closes.json'
+        closes = json.loads(closes_path.read_text()) if closes_path.is_file() else None
+        build(json.loads(args.access.read_text()), args.output, status, qs_snapshot, closes)

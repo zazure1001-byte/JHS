@@ -29,7 +29,7 @@ export function graduationProgress(courses){
   return {curriculumYear,required,earned:earnedUnits/100,
     remaining:Math.max(0,required*100-earnedUnits)/100,percent};
 }
-export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null, qsSnapshot=null) {
+export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null, qsSnapshot=null, qsCloses=null) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -279,9 +279,19 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<ul class="qs-checklist">'+s.audit.map(([k,v])=>'<li><strong>'+esc(k)+'</strong> '+esc(v)+'</li>').join('')+'</ul></section>'+
       '<section><h2>자료 원본</h2><div class="qs-sources">'+s.sources.map(([name,url])=>'<a class="school-service-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>').join('')+'</div></section>';
   }
+  function qsClosingPrices(){
+    const snap=qsCloses;
+    const symbols=['SOXL','TQQQ'];
+    const valid=snap?.currency==='USD'&&/^\d{4}-\d{2}-\d{2}$/.test(snap.session)&&symbols.every(k=>Number.isFinite(snap.closes?.[k])&&snap.closes[k]>0)&&!Number.isNaN(Date.parse(snap.fetchedAt));
+    return '<section class="qs-closing" aria-labelledby="qs-closing-title"><div class="section-head"><h2 id="qs-closing-title">미국장 확정 종가</h2><span class="qs-badge">하루 한 번</span></div>'+
+      (valid?'<p class="qs-note">미국 거래일 <time datetime="'+esc(snap.session)+'">'+esc(snap.session)+'</time> · USD · Yahoo Finance</p>'+
+      '<div class="qs-close-rows">'+symbols.map(k=>row(k,new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(snap.closes[k]))).join('')+
+      '</div><p class="qs-note">마지막 수신 (한국 시간): '+esc(time(snap.fetchedAt))+'</p>':'<p>확인된 종가를 아직 받지 못했습니다.</p>')+
+      '<small>휴장일이나 수집 실패 때는 마지막으로 확인한 종가를 유지합니다. 아래 백테스트 성과의 기준일과는 별개입니다.</small></section>';
+  }
   function qs(){
    const q=state.qs, report=qsSnapshotView(qsSnapshot);
-   return report+'<section><div class="section-head"><h2>내 검증 기록</h2><a href="#pickle/qs">피클 입력 →</a></div>'+
+   return qsClosingPrices()+report+'<section><div class="section-head"><h2>내 검증 기록</h2><a href="#pickle/qs">피클 입력 →</a></div>'+
    (q?row('상태',q.status)+row('확정 전략',q.strategy)+row('검증일',q.date)+row('검증 기간',q.start+' ~ '+q.end)+row('후보 비교',q.result):'<p>별도로 입력한 검증 기록은 여기에 표시됩니다.</p>')+
    (!report?'<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a>':'')+'</section>';
   }

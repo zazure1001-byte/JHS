@@ -55,7 +55,7 @@ async function mount(rsa) {
       } catch { return null; } // Unavailable if the envelope uses an earlier key.
     }
     const [academicStatus,qsSnapshot] = await Promise.all([privateRecord(dashboard.schoolStatus),privateRecord(dashboard.qsSnapshot)]);
-    app.mountDashboard(model, dashboard.notices, academicStatus, qsSnapshot);
+    app.mountDashboard(model, dashboard.notices, academicStatus, qsSnapshot, dashboard.qsCloses);
     const logout = document.createElement('button');
     logout.className = 'logout';
     logout.textContent = '이 기기 로그아웃';

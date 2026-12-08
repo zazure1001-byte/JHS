@@ -32,7 +32,9 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
         'hedge': '확인용', 'strategies': [['S1', '테스트']], 'scenarios': [],
         'audit': [], 'sources': [],
     }
-    build(access, output, status, seal_school_status(access['public'], snapshot))
+    closes = {'session':'2026-11-04','closes':{'SOXL':34.56,'TQQQ':75.43},
+              'currency':'USD','source':'Yahoo Finance','fetchedAt':'2026-11-04T22:17:00+00:00'}
+    build(access, output, status, seal_school_status(access['public'], snapshot), closes)
     assert all(private_name.encode() not in path.read_bytes() for path in output.iterdir() if path.is_file())
     url = f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school'
     with sync_playwright() as pw:
@@ -47,6 +49,9 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
         page.get_by_role('navigation').get_by_role('link', name='QS 연구소', exact=True).click()
         expect(page.get_by_role('heading', name=private_name)).to_be_visible()
         expect(page.locator('.qs-kpis dd')).to_have_text(['$1,200.00', '+20.00%', '10.00%', '-5.00%'])
+        expect(page.locator('.qs-closing time')).to_have_text('2026-11-04')
+        expect(page.locator('.qs-close-rows b')).to_have_text(['$34.56', '$75.43'])
+        expect(page.locator('.qs-hero')).to_contain_text('2026-11-02')
         expect(page.locator('.qs-pie circle')).to_have_count(2)
         expect(page.locator('.qs-pie-wrap dd')).to_have_text(['30%', '70%'])
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
