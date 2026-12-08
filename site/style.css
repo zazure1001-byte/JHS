@@ -180,3 +180,8 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 .graduation-ring-track{stroke:#ededed}
 .graduation-ring-fill{stroke:#ffba88}
 .graduation-ring text{fill:#737373;font:400 19px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+
+#graduation-detail{scroll-margin-block-start:16px}
+.graduation-breakdown-heading{margin-top:24px;margin-bottom:6px}
+#graduation-detail>.grade-detail-note{margin-bottom:14px}
+.graduation-category .grade-term-head strong{color:#ab4b20;font-variant-numeric:tabular-nums}

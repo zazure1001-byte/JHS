@@ -18,11 +18,13 @@ export function courseTermGrades(courses,legacy=[]){
   const older=legacy.filter(r=>!(terms.get(termKey(r))?.credits>0)).map(r=>({...r,legacy:true}));
   return [...computed,...older].sort(termOrder);
 }
+function courseEarnedUnits({grade,credits}){
+  return (grade==='S'||(Object.hasOwn(gradePoints,grade)&&gradePoints[grade]>0))&&Number.isFinite(credits)&&credits>0
+    ? Math.round(credits*100) : 0;
+}
 export function graduationProgress(courses){
   const required=130, curriculumYear=2024;
-  const earnedUnits=courses.reduce((units,{grade,credits})=>
-    (grade==='S'||(Object.hasOwn(gradePoints,grade)&&gradePoints[grade]>0))&&Number.isFinite(credits)&&credits>0
-      ? units+Math.round(credits*100) : units, 0);
+  const earnedUnits=courses.reduce((units,course)=>units+courseEarnedUnits(course),0);
   const percent=Math.min(100,earnedUnits/required);
   return {curriculumYear,required,earned:earnedUnits/100,
     remaining:Math.max(0,required*100-earnedUnits)/100,percent};
@@ -462,11 +464,11 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       catch(error){message(error.message);}
     });
   }
-  function graduationCard(service){
+  function graduationCard(detail=false){
     const {curriculumYear,required,earned,remaining,percent}=graduationProgress(state.courses);
     const value=Math.round(percent)+'%';
-    return '<section class="school-service gpa-card graduation-card" id="academic-credits" tabindex="-1">'+
-      '<h2 class="gpa-card-heading"><a class="gpa-card-link" href="'+esc(service.url)+'" target="_blank" rel="noopener noreferrer" aria-label="졸업: 전남대 포털에서 공식 이수 학점 확인">졸업 <span aria-hidden="true">+</span></a></h2>'+
+    return '<section class="school-service gpa-card graduation-card"'+(detail?'':' id="academic-credits" tabindex="-1"')+'>'+
+      '<h2 class="gpa-card-heading">'+(detail?'졸업학점 현황':'<a class="gpa-card-link" href="#school/credits/detail">졸업 <span aria-hidden="true">+</span></a>')+'</h2>'+
       '<span class="gpa-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 8.5 12 3l11 5.5L12 14 1 8.5Zm5 5 6 3 6-3V18c-3.5 3-8.5 3-12 0v-4.5Z"/><path d="M21 10v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>'+
       '<div class="graduation-year"><span>교육과정 적용연도</span><strong>'+curriculumYear+'년</strong></div>'+
       '<div class="graduation-progress"><dl class="graduation-totals">'+
@@ -478,6 +480,30 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       (percent>0?'<circle class="graduation-ring-fill" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="'+percent.toFixed(4)+' 100" transform="rotate(-90 50 50)"/>':'')+
       '<text x="50" y="50" text-anchor="middle" dominant-baseline="central">'+value+'</text></svg></div></section>';
   }
+  function graduationDetail(){
+    const groups=new Map();
+    for(const course of state.courses){
+      const units=courseEarnedUnits(course);
+      if(!units)continue;
+      const category=course.category||'기타';
+      if(!groups.has(category))groups.set(category,{units:0,courses:[]});
+      const group=groups.get(category);
+      group.units+=units;group.courses.push(course);
+    }
+    const order=category=>categories.includes(category)?categories.indexOf(category):categories.length;
+    const blocks=[...groups].sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b,'ko')).map(([category,{units,courses}])=>
+      '<section class="grade-term graduation-category"><div class="grade-term-head"><h2>'+esc(category)+'</h2><strong>'+units/100+'학점</strong></div>'+
+      '<ul class="grade-course-list">'+courses.sort((a,b)=>termOrder(b,a)||a.name.localeCompare(b.name,'ko')).map(r=>
+      '<li class="grade-course"><div><h3>'+esc(r.name)+'</h3><small>'+esc([semester(r),r.area].filter(Boolean).join(' · '))+'</small></div>'+
+      '<div class="grade-course-result"><strong>'+courseEarnedUnits(r)/100+'학점</strong></div></li>').join('')+'</ul></section>').join('');
+    const portal=schoolServices.find(s=>s.id==='credits').url;
+    return '<div id="graduation-detail" tabindex="-1" aria-label="졸업 상세"><div class="grade-detail-actions">'+
+      '<a href="#school/credits">← 졸업 카드로</a><a href="#pickle/school/grades">성적 입력</a></div>'+
+      graduationCard(true)+'<h2 class="graduation-breakdown-heading">교과구분별 취득학점</h2>'+
+      '<p class="grade-detail-note">저장한 과목 중 취득한 학점만 집계합니다. 공식 졸업 요건은 학교 포털에서 확인하세요.</p>'+
+      (blocks||'<section><p>아직 취득학점으로 집계된 과목이 없습니다.</p></section>')+
+      '<a class="school-service-link" href="'+esc(portal)+'" target="_blank" rel="noopener noreferrer">포털에서 공식 이수 학점 확인 ↗</a></div>';
+  }
   function schoolOverview(){
     const status=academicStatus;
     const summary=status?'<div class="school-state-line"><strong>'+esc(status.status)+'</strong><span>'+esc(status.year)+' · '+esc(status.major)+'</span></div>'+
@@ -485,9 +511,9 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<p>학적 상태는 전남대 포털에서 확인할 수 있습니다.</p>';
     return '<section class="school-overview" aria-labelledby="school-status"><h2 id="school-status">현재 학적 상태</h2>'+summary+
       '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
-        '<a href="#school/'+s.id+(s.id==='grades'?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
+        '<a href="#school/'+s.id+(['grades','credits'].includes(s.id)?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
       '<div class="school-services">'+schoolServices.map(s=>s.id==='grades'?
-        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard(s):
+        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard():
         '<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+esc(s.title)+'</h2><p>'+esc(s.path)+
         '</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
   }
@@ -495,6 +521,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     const [page,area,detail]=location.hash.slice(1).split('/');
     const id=page==='pickle'&&area==='school'&&detail==='grades'?'grade-editor':
       page==='school'&&area==='grades'&&detail==='detail'?'grade-detail':
+      page==='school'&&area==='credits'&&detail==='detail'?'graduation-detail':
       page==='school'&&schoolServices.some(s=>s.id===area)?'academic-'+area:'';
     if(!id)return false;
     const target=document.getElementById(id);
@@ -512,6 +539,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   function route(){
     const [page,area,detail]=location.hash.slice(1).split('/');
     if(page==='school'&&area==='grades'&&detail==='detail')return {input:false,id:'school',gradeDetails:true};
+    if(page==='school'&&area==='credits'&&detail==='detail')return {input:false,id:'school',graduationDetails:true};
     if(page==='pickle')return {input:true,id:areas.includes(area)?area:'finance'};
     return {input:false,id:Object.hasOwn(labels,page)?page:'home'};
   }
@@ -523,17 +551,17 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   }
   function render(){
    gradeChartObserver?.disconnect();
-   const {id,input,gradeDetails}=route();
+   const {id,input,gradeDetails,graduationDetails}=route();
    document.querySelector('footer').hidden=input||id!=='home';
-   const title=gradeDetails?'상세 성적':input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
+   const title=gradeDetails?'상세 성적':graduationDetails?'졸업 상세':input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
    document.title=title+' · JHS';
    nav.innerHTML=Object.entries(labels).map(([k,v])=>'<a href="#'+k+'"'+(!input&&id===k?' aria-current="page"':'')+'>'+v+'</a>').join('');
    const trigger=document.querySelector('#pickle-trigger');
-   trigger.href=gradeDetails?'#pickle/school/grades':'#pickle/'+(id==='home'?'finance':id);
+   trigger.href=(gradeDetails||graduationDetails)?'#pickle/school/grades':'#pickle/'+(id==='home'?'finance':id);
    trigger.toggleAttribute('data-active',input);
    view.classList.toggle('editing',input);
-   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(gradeDetails?gradeDetail():input?inputView(id):({home,finance,spend,qs,school}[id])());
-   if(!input&&id==='school'&&!gradeDetails){
+   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(gradeDetails?gradeDetail():graduationDetails?graduationDetail():input?inputView(id):({home,finance,spend,qs,school}[id])());
+   if(!input&&id==='school'&&!gradeDetails&&!graduationDetails){
      bindGradeChart();
      showNotices();
      bindNoticeReads();
