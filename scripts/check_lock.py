@@ -23,7 +23,17 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
     access = make_access(pin)
     output = Path(tmp) / 'locked'
     status = seal_school_status(access['public'], {'status': '테스트 학적', 'year': '2학년', 'major': '테스트 학과', 'asOf': '2026-12-07'})
-    build(access, output, status)
+    private_name = 'Private QS fixture XYZ'
+    snapshot = {
+        'strategy': private_name, 'decisionDate': '2026-10-31', 'auditDate': '2026-11-03',
+        'base': {'start': '2020-01-01', 'end': '2026-11-02', 'sessions': 10,
+                 'initial': 1000, 'equity': 1200, 'total': 20, 'cagr': 10, 'mdd': -5},
+        'allocation': [{'name': '현금', 'pct': 30}, {'name': 'ETF', 'pct': 70}],
+        'hedge': '확인용', 'strategies': [['S1', '테스트']], 'scenarios': [],
+        'audit': [], 'sources': [],
+    }
+    build(access, output, status, seal_school_status(access['public'], snapshot))
+    assert all(private_name.encode() not in path.read_bytes() for path in output.iterdir() if path.is_file())
     url = f'http://127.0.0.1:8185/{output.relative_to(ROOT)}/#pickle/school'
     with sync_playwright() as pw:
         context = start(pw.chromium, device)
@@ -34,6 +44,13 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
         expect(page.get_by_role('status')).to_have_text('비밀번호를 확인해 주세요.')
         login(page, pin)
         expect(page.get_by_label('공지 제목')).to_be_visible()
+        page.get_by_role('navigation').get_by_role('link', name='QS 연구소', exact=True).click()
+        expect(page.get_by_role('heading', name=private_name)).to_be_visible()
+        expect(page.locator('.qs-kpis dd')).to_have_text(['$1,200.00', '+20.00%', '10.00%', '-5.00%'])
+        expect(page.locator('.qs-pie circle')).to_have_count(2)
+        expect(page.locator('.qs-pie-wrap dd')).to_have_text(['30%', '70%'])
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.goto(url)
         page.reload()
         expect(page.get_by_label('공지 제목')).to_be_visible()
         context.close()

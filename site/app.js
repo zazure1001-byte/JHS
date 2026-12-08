@@ -29,7 +29,7 @@ export function graduationProgress(courses){
   return {curriculumYear,required,earned:earnedUnits/100,
     remaining:Math.max(0,required*100-earnedUnits)/100,percent};
 }
-export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null) {
+export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null, qsSnapshot=null) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -69,7 +69,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     const stamp=notice.checked?' · '+time(notice.checked):'';
     const cards=card('finance','총자산',accounts.length?money(accounts.reduce((n,r)=>n+r.balance,0)):'잔액 미입력',accounts.length?accounts.length+'개 계좌 · '+accounts.map(r=>r.date).sort().at(-1):'첫 계좌 등록하기')+
       card('spend','이번 달 지출',cost===null?'내역 미입력':money(cost),cost===null?'거래 내역 입력하기':current+' 기준')+
-      card('qs','최근 QS 검증',state.qs?.status||'연구 자료 연결 전',state.qs?.date||'검증 기록 확인하기')+
+      card('qs','최근 QS 검증',state.qs?.status||(qsSnapshot?.strategy?qsSnapshot.strategy+' 백테스트':'연구 자료 연결 전'),state.qs?.date||qsSnapshot?.base?.end||'검증 기록 확인하기')+
       card('school','가장 가까운 마감',nearest?shortDate(nearest.deadline):'확인된 마감 없음',nearest?nearest.title:'학사 공지 확인하기');
     return '<div class="grid">'+cards+'</div><div class="overview-panels"><section class="agenda"><div class="section-head"><h2>다가오는 학사 마감</h2><a href="#school">공지 전체 →</a></div>'+
       (due.length?due.slice(0,3).map(r=>'<a class="agenda-item" href="'+esc(r.url)+'" target="_blank" rel="noreferrer"><time datetime="'+esc(r.deadline)+'">'+esc(shortDate(r.deadline))+'</time><span>'+dateBadge(r.deadline)+' '+esc(r.title)+'</span><i aria-hidden="true">↗</i></a>').join(''):'<p>신청 기한이 확인된 예정 공지가 없습니다.</p>')+
@@ -249,10 +249,41 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '</section>'+recurring()+'</div>';
   }
   const archive='https://chatgpt.com/library?file_id=libfile_fde3_f-f8a05a436cd88191be174ae732f94016_06d7b38a84108191a50c151f7542ee1f&account_id=personal';
+  function qsSnapshotView(s){
+    if(!s?.base||!Array.isArray(s.allocation))return '';
+    const b=s.base;
+    const pct=n=>new Intl.NumberFormat('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+'%';
+    const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+    const colors=['#307d71','#7a56c4','#346eb5','#bf821e'];
+    let offset=0;
+    const slices=s.allocation.map((x,i)=>{
+      const start=offset;
+      offset+=x.pct;
+      return '<circle cx="56" cy="56" r="43" pathLength="100" fill="none" stroke="'+colors[i]+'" stroke-width="18" stroke-dasharray="'+x.pct+' 100" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 56 56)"/>';
+    }).join('');
+    const metrics=[['최종 순자산',usd(b.equity)],['누적 수익률','+'+pct(b.total)],['연복리수익률 (CAGR)',pct(b.cagr)],['최대낙폭 (MDD)',pct(b.mdd)]];
+    return '<section class="qs-hero" aria-labelledby="qs-snapshot-title"><div class="section-head"><h2 id="qs-snapshot-title">'+esc(s.strategy)+'</h2><span class="qs-badge">저장된 백테스트</span></div>'+
+      '<p class="qs-note">'+esc(b.start+' ~ '+b.end)+' · '+esc(b.sessions.toLocaleString('ko-KR'))+'거래일 · 가상 원금 '+esc(usd(b.initial))+'</p>'+
+      '<dl class="qs-kpis">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
+      '<small>USD 기준 모의 성과이며, 실계좌 잔액이나 실시간 수익률이 아닙니다.</small></section>'+
+      '<div class="qs-panels"><section class="qs-allocation"><h2>공용 금고 초기 배분</h2><p class="qs-note">전략 설정에 적힌 출발 비중입니다. 현재 보유 비중이 아닙니다.</p>'+
+      '<figure class="qs-pie-wrap" aria-label="공용 금고 초기 배분">'+
+      '<svg class="qs-pie" viewBox="0 0 112 112" aria-hidden="true">'+slices+'<text x="56" y="56" text-anchor="middle" dominant-baseline="central">100%</text></svg>'+
+      '<figcaption><dl>'+s.allocation.map((x,i)=>'<div><dt><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="'+colors[i]+'"/></svg>'+esc(x.name)+'</dt><dd>'+esc(x.pct)+'%</dd></div>').join('')+'</dl></figcaption></figure>'+
+      '<p class="qs-note">'+esc(s.hedge)+'</p></section>'+
+      '<section><h2>확정 전략 구성</h2><p class="qs-note">'+esc(s.decisionDate)+' 확정 이력 기준</p>'+
+      s.strategies.map(([k,v])=>row(k,v)).join('')+'</section></div>'+
+      '<section><h2>기간·충격 시나리오 비교</h2><p class="qs-note">성과 보고서의 4만 달러 실험 비교입니다. 기존 역사와 장기 복원·합성 스트레스를 구분해서 보세요.</p>'+
+      '<div class="qs-cases">'+s.scenarios.map(([title,detail,cagr,mdd,vol])=>'<article><h3>'+esc(title)+'</h3><p class="qs-note">'+esc(detail)+'</p><dl><div><dt>CAGR</dt><dd>'+pct(cagr)+'</dd></div><div><dt>MDD</dt><dd>'+pct(mdd)+'</dd></div><div><dt>변동성</dt><dd>'+pct(vol)+'</dd></div></dl></article>').join('')+'</div></section>'+
+      '<section><h2>실전 전 검증 항목</h2><p class="qs-note">'+esc(s.auditDate)+' 저장 점검 기준</p>'+
+      '<ul class="qs-checklist">'+s.audit.map(([k,v])=>'<li><strong>'+esc(k)+'</strong> '+esc(v)+'</li>').join('')+'</ul></section>'+
+      '<section><h2>자료 원본</h2><div class="qs-sources">'+s.sources.map(([name,url])=>'<a class="school-service-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>').join('')+'</div></section>';
+  }
   function qs(){
-   const q=state.qs;
-   return '<section><h2>'+esc(q?.status||'연구 자료 연결 전')+'</h2>'+(q?row('확정 전략',q.strategy)+row('검증일',q.date)+row('검증 기간',q.start+' ~ '+q.end)+row('후보 비교',q.result):'<p>확정 전략과 검증 기록을 연결하면 홈에 최근 상태가 표시됩니다.</p>')+
-   '<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a></section>';
+   const q=state.qs, report=qsSnapshotView(qsSnapshot);
+   return report+'<section><div class="section-head"><h2>내 검증 기록</h2><a href="#pickle/qs">피클 입력 →</a></div>'+
+   (q?row('상태',q.status)+row('확정 전략',q.strategy)+row('검증일',q.date)+row('검증 기간',q.start+' ~ '+q.end)+row('후보 비교',q.result):'<p>별도로 입력한 검증 기록은 여기에 표시됩니다.</p>')+
+   (!report?'<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a>':'')+'</section>';
   }
   function researchEditor(){
    const q=state.qs;

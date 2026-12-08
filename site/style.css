@@ -242,3 +242,30 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 @media(max-width:460px){
   .program-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 }
+
+.qs-hero{background:#ecf6f2;border-color:#c5dfd4}
+.qs-hero .section-head{flex-wrap:wrap;gap:6px 12px}
+.qs-badge{padding:5px 9px;border-radius:999px;background:#d7eee5;color:#23574d;font-size:.76rem;font-weight:700}
+.qs-note{color:var(--muted);font-size:.86rem;line-height:1.5;margin:5px 0 10px}
+.qs-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0 12px}
+.qs-kpis>div{min-width:0;padding:10px;border-radius:8px;background:#fff;border:1px solid #cfe2da}
+.qs-kpis dt,.qs-cases dt{font-size:.75rem;color:var(--muted);line-height:1.3}
+.qs-kpis dd{margin:5px 0 0;color:#15433a;font-weight:750;font-size:clamp(16px,3.8vw,26px);letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qs-kpis>div:last-child dd{color:#9a4935}
+.qs-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-1);margin:0 0 var(--dashboard-gap)}
+.qs-panels section{margin:0;min-width:0}
+.qs-pie-wrap{display:grid;grid-template-columns:minmax(76px,.9fr) minmax(0,1fr);align-items:center;gap:10px;margin:10px 0}
+.qs-pie{width:min(100%,170px);justify-self:center;display:block}
+.qs-pie text{fill:#21453e;font-weight:750;font-size:15px}
+.qs-pie-wrap dl,.qs-cases dl{margin:0}
+.qs-pie-wrap dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:5px 0}
+.qs-pie-wrap dt{display:flex;align-items:center;gap:6px;font-size:.83rem}
+.qs-pie-wrap dt svg{flex:none}
+.qs-pie-wrap dd,.qs-cases dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.qs-cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px}
+.qs-cases article{border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.qs-cases h3{margin:0;font-size:.9rem}
+.qs-cases dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:.85rem}
+.qs-checklist{padding-inline-start:20px;margin:6px 0;display:grid;gap:8px;font-size:.88rem}
+.qs-sources{display:flex;flex-wrap:wrap;gap:0 16px}
+@media(min-width:720px){.qs-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.qs-panels{grid-template-columns:repeat(2,minmax(0,1fr))}}

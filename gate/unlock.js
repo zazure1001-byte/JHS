@@ -46,16 +46,16 @@ async function mount(rsa) {
     const app = await import(url);
     input.value = '';
     document.body.innerHTML = dashboard.body;
-    let academicStatus = null;
-    if (dashboard.schoolStatus) {
+    async function privateRecord(record) {
+      if (!record) return null;
       try {
-        const status = dashboard.schoolStatus;
-        const key = await crypto.subtle.unwrapKey('raw', bytes(status.key), rsa, 'RSA-OAEP', 'AES-GCM', false, ['decrypt']);
-        const value = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(status.iv)}, key, bytes(status.payload));
-        academicStatus = JSON.parse(new TextDecoder().decode(value));
-      } catch { /* Omit status if the dashboard key has been rotated. */ }
+        const key = await crypto.subtle.unwrapKey('raw', bytes(record.key), rsa, 'RSA-OAEP', 'AES-GCM', false, ['decrypt']);
+        const value = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(record.iv)}, key, bytes(record.payload));
+        return JSON.parse(new TextDecoder().decode(value));
+      } catch { return null; } // Unavailable if the envelope uses an earlier key.
     }
-    app.mountDashboard(model, dashboard.notices, academicStatus);
+    const [academicStatus,qsSnapshot] = await Promise.all([privateRecord(dashboard.schoolStatus),privateRecord(dashboard.qsSnapshot)]);
+    app.mountDashboard(model, dashboard.notices, academicStatus, qsSnapshot);
     const logout = document.createElement('button');
     logout.className = 'logout';
     logout.textContent = '이 기기 로그아웃';
