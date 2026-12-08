@@ -35,7 +35,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
   const current=today.slice(0,7), storageKey='JHS:dashboard:v1';
   let month=current, timer, editing='', subscriptionEditing='';
-  let schoolScope='전체', courseEditing='';
+  let schoolScope='전체', programScope='education', courseEditing='';
   let state={finance:[],spend:[],confirmed:[],school:[],qs:null,manualSubscriptions:[],grades:[],courses:[]};
   try{Object.assign(state,JSON.parse(localStorage.getItem(storageKey)))}catch{message('이 기기의 저장 자료를 읽을 수 없습니다.')}
   function save(next){localStorage.setItem(storageKey,JSON.stringify(next));state=next}
@@ -318,6 +318,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     {id:'grades',title:'성적',path:'내 학사행정 · 성적 · 이수성적',url:'https://portal.jnu.ac.kr/',action:'포털에서 성적 확인',icon:'<path d="M5 5h14v14H5zM8 15v-2m4 2V9m4 6v-4"/>'},
     {id:'credits',title:'졸업소요학점',path:'내 학사행정 · 졸업 · 졸업소요학점',url:'https://portal.jnu.ac.kr/',action:'포털에서 이수 학점 확인',icon:'<path d="m2 10 10-5 10 5-10 5-10-5zm4 2v5c3 2 9 2 12 0v-5m4-2v6"/>'},
     {id:'activities',title:'자기계발활동기록부',path:'취업·진로 포털 · 자기계발활동기록부 · 신청 및 조회',url:'https://capd.jnu.ac.kr/',action:'취업·진로 포털 열기',icon:'<path d="M4 4h13v13H4zM8 21h13V8M7 8h7m-7 4h7"/>'},
+    {id:'programs',title:'비교과 프로그램',url:'https://grow.jnu.ac.kr/',icon:'<path d="m4 3 4 7m12-7-4 7"/><circle cx="12" cy="15" r="6"/><path d="m12 12 .9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>'},
     {id:'certificates',title:'증명',path:'포털 · 서비스데스크 · 인터넷증명 · 인터넷증명발급',url:'https://portal.jnu.ac.kr/',action:'포털에서 증명 발급',icon:'<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8m-8 4h8"/>'},
     {id:'eclass',title:'e클래스',path:'수강 과목 · 강의 자료 · 과제',url:'https://sel.jnu.ac.kr/',action:'e클래스 열기',icon:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-8 7h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>'}
   ];
@@ -577,6 +578,51 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       }catch{message('저장 공간을 확인하세요.')}
     };
   }
+  const programCategories=[
+    {key:'education',label:'교육혁신',url:'https://grow.jnu.ac.kr/'},
+    {key:'career',label:'취업프로그램',url:'https://capd.jnu.ac.kr/'},
+    {key:'english',label:'영어학습센터',url:'https://elc.jnu.ac.kr/'}
+  ];
+  // Public notices verified at release. Date shown on the right is the public notice date or enrollment opening date.
+  const programs={
+    education:[
+      ['2026학년도 동계 AI 교육 프로그램(4개 과정)','2026-11-24','2026-11-24','2026-12-31','https://sojoong.kr/notice/notice-board/?mod=document&pageid=2&uid=1058'],
+      ['[8차 · 12/23] HAI-UP 학생 AI 역량 강화 프로그램','2026-11-25','2026-11-25','2026-12-18','https://events.jnu.ac.kr/EventView.aspx?eventId=2289'],
+      ['[7차 · 12/22] HAI-UP 학생 AI 역량 강화 프로그램','2026-11-25','2026-11-25','2026-12-18','https://events.jnu.ac.kr/EventView.aspx?eventId=2289']
+    ],
+    career:[
+      ['2026학년도 동계방학 취업아카데미','2026-11-23','2026-11-23','2026-12-11','https://eng.jnu.ac.kr/eng/7343/subview.do?enc=Zm5jdDF8QEB8JTJGYmJzJTJGZW5nJTJGOTkzJTJGMTA2MDU1NiUyRmFydGNsVmlldy5kbyUzRg%3D%3D'],
+      ['2026 전남대학교 산업 전문가·현직자 온라인 특강','2026-11-26','2026-11-26','2026-12-31','https://events.jnu.ac.kr/EventView.aspx?eventId=2487']
+    ],
+    english:[
+      ['4차 무료 1:1 영어 학습 코칭','2026-10-14','2026-10-14','2026-12-11','https://events.jnu.ac.kr/EventView.aspx?eventId=2341'],
+      ['5차 1:1 영어 학습 코칭 일정','2026-10-14',null,null,'https://events.jnu.ac.kr/EventView.aspx?eventId=2341']
+    ]
+  };
+  function programCard(service){
+    return '<section class="school-service gpa-card program-card" id="academic-programs" tabindex="-1">'+
+      '<h2 class="gpa-card-heading"><a class="program-source" href="'+esc(service.url)+'" target="_blank" rel="noopener noreferrer" aria-label="성장마루 비교과 프로그램 전체보기">비교과프로그램 <span aria-hidden="true">+</span></a></h2>'+
+      '<span class="gpa-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+service.icon+'</svg></span>'+
+      '<div class="program-filters" role="group" aria-label="비교과 프로그램 분류">'+programCategories.map(c=>
+        '<button type="button" data-program-scope="'+c.key+'" aria-controls="program-results" aria-pressed="'+(programScope===c.key)+'">'+c.label+'</button>').join('')+'</div>'+
+      '<div id="program-results" aria-live="polite"></div></section>';
+  }
+  function showPrograms(){
+    const box=view.querySelector('#program-results');
+    if(!box)return;
+    const category=programCategories.find(c=>c.key===programScope);
+    const list=programs[programScope];
+    const currentDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+    box.innerHTML='<ul class="program-list" aria-label="'+category.label+' 프로그램">'+list.map(([title,date,start,end,url])=>{
+      const status=!start||!end?['check','확인']:currentDay<start?['pending','예정']:currentDay>end?['closed','마감']:['open','접수'];
+      return '<li><a class="program-row" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+
+        '<span class="program-badge '+status[0]+'">'+status[1]+'</span>'+
+        '<span class="program-title" title="'+esc(title)+'">'+esc(title)+'</span>'+
+        '<time class="program-date" datetime="'+date+'">'+date.replaceAll('-','.')+'</time></a></li>';
+    }).join('')+'</ul><p class="program-note">접수 표시는 공고 일정 기준이에요. 잔여 자리와 신청 자격은 원문에서 확인하세요.</p>'+
+      '<a class="school-service-link" href="'+esc(category.url)+'" target="_blank" rel="noopener noreferrer">'+category.label+' 전체보기 ↗</a>';
+    view.querySelectorAll('[data-program-scope]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.programScope===programScope)));
+  }
   function schoolOverview(){
     const status=academicStatus;
     const summary=status?'<div class="school-state-line"><strong>'+esc(status.status)+'</strong><span>'+esc(status.year)+' · '+esc(status.major)+'</span></div>'+
@@ -584,9 +630,9 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<p>학적 상태는 전남대 포털에서 확인할 수 있습니다.</p>';
     return '<section class="school-overview" aria-labelledby="school-status"><h2 id="school-status">현재 학적 상태</h2>'+summary+
       '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
-        '<a href="#school/'+s.id+(['grades','credits','activities'].includes(s.id)?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
+        '<a '+(s.id==='programs'?'class="program-shortcut" ':'')+'href="#school/'+s.id+(['grades','credits','activities'].includes(s.id)?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
       '<div class="school-services">'+schoolServices.map(s=>s.id==='grades'?
-        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard():s.id==='activities'?activitiesCard():
+        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard():s.id==='activities'?activitiesCard():s.id==='programs'?programCard(s):
         '<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+esc(s.title)+'</h2><p>'+esc(s.path)+
         '</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
   }
@@ -639,6 +685,8 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
    view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(gradeDetails?gradeDetail():graduationDetails?graduationDetail():activityDetails?activityDetail():input?inputView(id):({home,finance,spend,qs,school}[id])());
    if(!input&&id==='school'&&!gradeDetails&&!graduationDetails&&!activityDetails){
      bindGradeChart();
+     showPrograms();
+     view.querySelectorAll('[data-program-scope]').forEach(btn=>btn.onclick=()=>{programScope=btn.dataset.programScope;showPrograms()});
      showNotices();
      bindNoticeReads();
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});

@@ -218,3 +218,27 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 .activity-score-list>div:last-child{border-bottom:0}
 .activity-score-list dd{margin:0;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .activity-score-list strong{color:var(--ink)}
+
+/* Campus extracurricular programs, in the portal's compact list style. */
+@media(min-width:620px){.school-shortcuts{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.program-shortcut .school-shortcut-icon{background:#f1e8ff;border-color:#dfcdfb;color:#7045bd}
+.program-card .gpa-card-heading{color:#8052cf;margin-bottom:clamp(22px,5vw,55px)}
+.program-card .gpa-card-icon{background:#9b6bea}
+.program-source{display:inline-flex;align-items:center;min-height:44px;gap:6px;text-decoration:none}
+.program-source:hover{text-decoration:underline;text-underline-offset:4px}
+.program-source span{color:#a3a3a3;font-size:1.16em;font-weight:400}
+.program-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,545px)}
+.program-filters button{min-width:0;min-height:44px;padding:8px 3px;background:#ebebeb;color:#565656;border:0;border-radius:12px 12px 0 0;box-shadow:none;font-size:clamp(11px,2.3vw,17px);font-weight:550}
+.program-filters button[aria-pressed="true"]{background:#8052cd;color:white}
+.program-list{list-style:none;margin:0;padding:5px 0 0;border-top:1px solid #e5e5e5}
+.program-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(6px,1.6vw,18px);min-height:44px;text-decoration:none;border-radius:4px;color:#555;font-size:clamp(12px,1.5vw,17px)}
+.program-row:hover .program-title{text-decoration:underline;text-underline-offset:3px}
+.program-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.program-date{color:#6b6b6b;font-size:.9em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.program-badge{display:inline-grid;place-items:center;min-width:3.3em;padding:3px 4px;background:#666;color:#fff;font-size:.89em;line-height:1.2}
+.program-badge.open{background:#8052cd}
+.program-badge.pending{background:#e9dcff;color:#4e297e}
+.program-card .program-note{margin-top:10px;color:#6b6b6b;font-size:.78rem}
+@media(max-width:460px){
+  .program-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+}
