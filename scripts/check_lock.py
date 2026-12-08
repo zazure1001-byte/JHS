@@ -25,12 +25,18 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
     status = seal_school_status(access['public'], {'status': '테스트 학적', 'year': '2학년', 'major': '테스트 학과', 'asOf': '2026-12-07'})
     private_name = 'Private QS fixture XYZ'
     snapshot = {
-        'strategy': private_name, 'decisionDate': '2026-10-31', 'auditDate': '2026-11-03',
+        'strategy': private_name,
         'base': {'start': '2020-01-01', 'end': '2026-11-02', 'sessions': 10,
-                 'initial': 1000, 'equity': 1200, 'total': 20, 'cagr': 10, 'mdd': -5},
-        'allocation': [{'name': '현금', 'pct': 30}, {'name': 'ETF', 'pct': 70}],
-        'hedge': '확인용', 'strategies': [['S1', '테스트']], 'scenarios': [],
-        'audit': [], 'sources': [],
+                 'initial': 1000, 'equity': 1200, 'total': 20, 'cagr': 10, 'mdd': -5, 'vol': 20, 'sharpe': 1.2},
+        'positions': [['현금', 360], ['SOXL', 0], ['TQQQ', 840], ['TAIL', 0]],
+        'gross': 1200, 'liability': 0,
+        'cash': {'share': 30, 'amount': 360, 'previous': '2026-10-30', 'shareDelta': 1.1, 'amountDelta': 2.5},
+        'peak': {'date': '2026-10-29', 'value': 1250, 'drawdown': -4, 'position': 96},
+        'windows': [{'key':'week','label':'일주일 전','date':'2026-10-26','equity':1000,'delta':20},
+                    {'key':'month','label':'한 달 전','date':'2026-10-02','equity':1100,'delta':9.09},
+                    {'key':'year','label':'1년 전','date':'2025-10-31','equity':800,'delta':50}],
+        'curve': [['2025-10-31', 800], ['2026-10-02', 1100], ['2026-10-26', 1000], ['2026-11-02', 1200]],
+        'strategyInfo': [['S1', '테스트']], 'audit': [], 'sources': [],
     }
     closes = {'session':'2026-11-04','closes':{'SOXL':34.56,'TQQQ':75.43},
               'currency':'USD','source':'Yahoo Finance','fetchedAt':'2026-11-04T22:17:00+00:00'}
@@ -53,7 +59,25 @@ with TemporaryDirectory(dir=ROOT) as tmp, TemporaryDirectory() as device, Tempor
         expect(page.locator('.qs-close-rows b')).to_have_text(['$34.56', '$75.43'])
         expect(page.locator('.qs-hero')).to_contain_text('2026-11-02')
         expect(page.locator('.qs-pie circle')).to_have_count(2)
-        expect(page.locator('.qs-pie-wrap dd')).to_have_text(['30%', '70%'])
+        expect(page.locator('.qs-pie-wrap dd:not(.qs-mix-money)')).to_have_text(['30.00%', '0.00%', '70.00%', '0.00%'])
+        expect(page.locator('.qs-compare strong')).to_have_text(['+20.00%', '+9.09%', '+50.00%'])
+        expect(page.locator('.qs-peak meter')).to_have_attribute('value', '96')
+        expect(page.get_by_role('heading', name='기간·충격 시나리오 비교')).to_have_count(0)
+        expect(page.locator('.qs-order-note')).to_contain_text('판단 보류')
+        expect(page.locator('.qs-curve polyline')).to_have_count(1)
+        page.get_by_role('button', name='1주', exact=True).click()
+        expect(page.get_by_role('button', name='1주', exact=True)).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('.qs-curve-meta')).to_contain_text('2026-10-26')
+        page.get_by_role('link', name='주문 금액 직접 비교').click()
+        page.get_by_label('주문가능금액 (USD)', exact=True).fill('100')
+        page.get_by_label('다음 주문 필요 금액 (USD)', exact=True).fill('120')
+        page.get_by_role('button', name='현금 여력 비교').click()
+        expect(page.locator('.qs-order-note strong')).to_have_text('다음 주문 현금 여력: 부족')
+        expect(page.locator('.qs-order-note')).to_contain_text('$20.00')
+        page.get_by_role('link', name='주문 금액 직접 비교').click()
+        page.get_by_label('주문가능금액 (USD)', exact=True).fill('130')
+        page.get_by_role('button', name='현금 여력 비교').click()
+        expect(page.locator('.qs-order-note strong')).to_have_text('다음 주문 현금 여력: 충분')
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.goto(url)
         page.reload()

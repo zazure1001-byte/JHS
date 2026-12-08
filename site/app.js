@@ -249,35 +249,111 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '</section>'+recurring()+'</div>';
   }
   const archive='https://chatgpt.com/library?file_id=libfile_fde3_f-f8a05a436cd88191be174ae732f94016_06d7b38a84108191a50c151f7542ee1f&account_id=personal';
+
+  const qsMoney=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+  const qsNumber=new Intl.NumberFormat('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const qsPct=(n,signed=false,unit='%')=>(signed&&n>0?'+':'')+qsNumber.format(n)+unit;
+  const qsRanges=[['all','전체'],['year','1년'],['month','1개월'],['week','1주']];
+  let qsRange='all';
+  function qsGrowth(s,range){
+    const match=s.windows.find(w=>w.key===range);
+    const values=match?s.curve.filter(([d])=>d>=match.date):s.curve;
+    if(values.length<2)return '<p>이 기간에는 비교할 수 있는 평가지표가 없습니다.</p>';
+    const start=Date.parse(values[0][0]),end=Date.parse(values.at(-1)[0]);
+    const nums=values.map(p=>p[1]);
+    const low=Math.min(...nums),high=Math.max(...nums),diff=high-low||Math.max(1,high*.01);
+    const x=d=>4+592*(Date.parse(d)-start)/(end-start);
+    const y=n=>9+145*(1-(n-low)/diff);
+    const pts=values.map(([d,n])=>x(d).toFixed(1)+','+y(n).toFixed(1)).join(' ');
+    const grid=[9,57,105,154].map(v=>'<line x1="4" x2="596" y1="'+v+'" y2="'+v+'"/>').join('');
+    const delta=match?.delta??s.base.total;
+    return '<div class="qs-curve-meta"><span>'+esc(values[0][0])+' ~ '+esc(values.at(-1)[0])+'</span><strong>'+qsPct(delta,true)+'</strong></div>'+
+      '<div class="qs-curve-grid"><div class="qs-ylabels" aria-hidden="true"><span>'+qsMoney.format(high)+'</span><span>'+qsMoney.format(low)+'</span></div>'+
+      '<svg class="qs-curve" viewBox="0 0 600 163" preserveAspectRatio="none" role="img" aria-label="모의 순자산 성장 곡선, '+esc(values[0][0]+'부터 '+values.at(-1)[0]+'까지')+'">'+grid+
+      '<polyline points="'+pts+'"/><circle cx="596" cy="'+y(values.at(-1)[1]).toFixed(1)+'" r="4"/></svg></div>'+
+      '<p class="qs-note">USD 순자산 · 선형 눈금'+(range==='all'?' · 긴 구간은 고점과 저점을 보존해 간추렸습니다.':'')+'</p>';
+  }
+  function bindQsGrowth(){
+    const slot=view.querySelector('#qs-curve-slot');
+    if(!slot)return;
+    const buttons=[...view.querySelectorAll('[data-qs-range]')];
+    for(const button of buttons)button.onclick=()=>{
+      qsRange=button.dataset.qsRange;
+      for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
+      slot.innerHTML=qsGrowth(qsSnapshot,qsRange);
+    };
+  }
+  function qsFundingStatus(){
+    const f=state.qsFunding;
+    const link='<a href="#pickle/qs">주문 금액 직접 비교 →</a>';
+    if(!f||f.date!==today||!Number.isSafeInteger(f.required)||f.required<=0||!Number.isSafeInteger(f.available)||f.available<0)
+      return '<div class="qs-order-note"><strong>다음 주문 현금 여력: 판단 보류</strong><p>확인된 다음 주문 금액과 주문가능금액이 없습니다. 표시된 현금은 모의 마감 잔액입니다.</p>'+link+'</div>';
+    const delta=f.available-f.required;
+    return '<div class="qs-order-note"><strong>다음 주문 현금 여력: '+(delta>=0?'충분':'부족')+'</strong>'+
+      '<p>직접 입력한 주문가능금액 '+qsMoney.format(f.available/100)+' · 필요 '+qsMoney.format(f.required/100)+
+      ' · '+(delta>=0?'잔여 ':'부족 ')+qsMoney.format(Math.abs(delta)/100)+'</p>'+
+      '<p>직접 입력 기준이며 증권사와 연결되지 않았습니다.</p>'+link+'</div>';
+  }
+  function qsFundingEditor(){
+    const f=state.qsFunding?.date===today?state.qsFunding:null;
+    return '<section><h2>다음 주문 현금 여력 확인</h2><p>증권사에서 확인한 주문가능금액과 수수료를 포함한 총 필요 금액을 입력하세요. 주문은 전송하지 않습니다.</p>'+
+      '<form id="qs-funding-form"><label>주문가능금액 (USD)<input required name="available" type="number" min="0" max="100000000" step="0.01" value="'+(f?f.available/100:'')+'"></label>'+
+      '<label>다음 주문 필요 금액 (USD)<input required name="required" type="number" min="0.01" max="100000000" step="0.01" value="'+(f?f.required/100:'')+'"></label>'+
+      '<button>현금 여력 비교</button></form></section>';
+  }
+  function bindQsFunding(){
+    const funding=view.querySelector('#qs-funding-form');
+    if(!funding)return;
+    funding.onsubmit=e=>{
+      e.preventDefault();
+      const data=new FormData(funding);
+      const values=['required','available'].map(k=>Number(data.get(k)));
+      if(values.some(n=>!Number.isFinite(n)||n<0||n>1e8||Math.abs(n*100-Math.round(n*100))>1e-5)||values[0]<=0)return;
+      const [required,available]=values.map(n=>Math.round(n*100));
+      try{
+        const latest={...state,...JSON.parse(localStorage.getItem(storageKey)||'{}')};
+        save({...latest,qsFunding:{date:today,required,available}});
+        location.hash='#qs';
+      }catch{message('저장 공간을 확인하세요.')}
+    };
+  }
   function qsSnapshotView(s){
-    if(!s?.base||!Array.isArray(s.allocation))return '';
-    const b=s.base;
-    const pct=n=>new Intl.NumberFormat('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+'%';
-    const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
-    const colors=['#307d71','#7a56c4','#346eb5','#bf821e'];
+    if(!s?.base||!Array.isArray(s.positions)||!Array.isArray(s.curve))return '';
+    const b=s.base,c=s.cash,peak=s.peak;
+    const colors=['#307d71','#7a56c4','#346eb5','#bf821e','#616fb0','#a86923','#b35d7c'];
     let offset=0;
-    const slices=s.allocation.map((x,i)=>{
+    const mix=s.positions.map(([k,v],i)=>({k,v,color:colors[i],weight:100*v/s.gross}));
+    const slices=mix.filter(x=>x.v>0).map(x=>{
       const start=offset;
-      offset+=x.pct;
-      return '<circle cx="56" cy="56" r="43" pathLength="100" fill="none" stroke="'+colors[i]+'" stroke-width="18" stroke-dasharray="'+x.pct+' 100" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 56 56)"/>';
+      offset+=x.weight;
+      return '<circle cx="56" cy="56" r="43" pathLength="100" fill="none" stroke="'+x.color+'" stroke-width="18" stroke-dasharray="'+x.weight.toFixed(5)+' 100" stroke-dashoffset="'+(-start).toFixed(5)+'" transform="rotate(-90 56 56)"/>';
     }).join('');
-    const metrics=[['최종 순자산',usd(b.equity)],['누적 수익률','+'+pct(b.total)],['연복리수익률 (CAGR)',pct(b.cagr)],['최대낙폭 (MDD)',pct(b.mdd)]];
-    return '<section class="qs-hero" aria-labelledby="qs-snapshot-title"><div class="section-head"><h2 id="qs-snapshot-title">'+esc(s.strategy)+'</h2><span class="qs-badge">저장된 백테스트</span></div>'+
-      '<p class="qs-note">'+esc(b.start+' ~ '+b.end)+' · '+esc(b.sessions.toLocaleString('ko-KR'))+'거래일 · 가상 원금 '+esc(usd(b.initial))+'</p>'+
-      '<dl class="qs-kpis">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
-      '<small>USD 기준 모의 성과이며, 실계좌 잔액이나 실시간 수익률이 아닙니다.</small></section>'+
-      '<div class="qs-panels"><section class="qs-allocation"><h2>공용 금고 초기 배분</h2><p class="qs-note">전략 설정에 적힌 출발 비중입니다. 현재 보유 비중이 아닙니다.</p>'+
-      '<figure class="qs-pie-wrap" aria-label="공용 금고 초기 배분">'+
+    const metrics=[['최종 순자산',qsMoney.format(b.equity)],['누적 수익률',qsPct(b.total,true)],['연복리수익률 (CAGR)',qsPct(b.cagr)],['최대낙폭 (MDD)',qsPct(b.mdd)]];
+    return '<section class="qs-hero" aria-labelledby="qs-snapshot-title"><div class="section-head"><h2 id="qs-snapshot-title">'+esc(s.strategy)+'</h2><span class="qs-badge">성과 분석 · 저장된 백테스트</span></div>'+
+      '<p class="qs-note">'+esc(b.start+' ~ '+b.end)+' · '+esc(b.sessions.toLocaleString('ko-KR'))+'거래일 · 모의 원금 '+qsMoney.format(b.initial)+'</p>'+
+      '<dl class="qs-kpis">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+      '<div class="qs-risk-line"><span>연환산 변동성 <b>'+qsPct(b.vol)+'</b></span><span>샤프지수 <b>'+qsNumber.format(b.sharpe)+'</b></span></div>'+
+      '<small>저장된 모의 원장 기준이며, 실제 계좌 잔액이나 실거래 성과가 아닙니다.</small></section>'+
+      '<section aria-labelledby="qs-growth-title"><h2 id="qs-growth-title">자산 성장 곡선</h2>'+
+      '<div class="qs-ranges" role="group" aria-label="성장 곡선 기간">'+qsRanges.map(([key,label])=>'<button type="button" data-qs-range="'+key+'" aria-pressed="'+(qsRange===key)+'">'+label+'</button>').join('')+'</div>'+
+      '<div id="qs-curve-slot" aria-live="polite">'+qsGrowth(s,qsRange)+'</div>'+
+      '<div class="qs-compare" aria-label="기간별 순자산 비교">'+s.windows.map(w=>'<article><h3>'+esc(w.label)+'</h3><time datetime="'+esc(w.date)+'">'+esc(w.date)+'</time><span>'+qsMoney.format(w.equity)+'</span><strong class="'+(w.delta<0?'negative':'')+'">'+qsPct(w.delta,true)+'</strong></article>').join('')+'</div>'+
+      '<p class="qs-note">기준일이 휴장일이면 그 이전의 마지막 종가 순자산과 비교합니다.</p></section>'+
+      '<div class="qs-panels"><section class="qs-allocation"><h2>공용 금고·전략 자산 현황</h2><p class="qs-note">'+esc(b.end)+' 모의 마감 · 총자산(부채 차감 전) 기준</p>'+
+      '<figure class="qs-pie-wrap" aria-label="모의 마감 자산 구성">'+
       '<svg class="qs-pie" viewBox="0 0 112 112" aria-hidden="true">'+slices+'<text x="56" y="56" text-anchor="middle" dominant-baseline="central">100%</text></svg>'+
-      '<figcaption><dl>'+s.allocation.map((x,i)=>'<div><dt><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="'+colors[i]+'"/></svg>'+esc(x.name)+'</dt><dd>'+esc(x.pct)+'%</dd></div>').join('')+'</dl></figcaption></figure>'+
-      '<p class="qs-note">'+esc(s.hedge)+'</p></section>'+
-      '<section><h2>확정 전략 구성</h2><p class="qs-note">'+esc(s.decisionDate)+' 확정 이력 기준</p>'+
-      s.strategies.map(([k,v])=>row(k,v)).join('')+'</section></div>'+
-      '<section><h2>기간·충격 시나리오 비교</h2><p class="qs-note">성과 보고서의 4만 달러 실험 비교입니다. 기존 역사와 장기 복원·합성 스트레스를 구분해서 보세요.</p>'+
-      '<div class="qs-cases">'+s.scenarios.map(([title,detail,cagr,mdd,vol])=>'<article><h3>'+esc(title)+'</h3><p class="qs-note">'+esc(detail)+'</p><dl><div><dt>CAGR</dt><dd>'+pct(cagr)+'</dd></div><div><dt>MDD</dt><dd>'+pct(mdd)+'</dd></div><div><dt>변동성</dt><dd>'+pct(vol)+'</dd></div></dl></article>').join('')+'</div></section>'+
-      '<section><h2>실전 전 검증 항목</h2><p class="qs-note">'+esc(s.auditDate)+' 저장 점검 기준</p>'+
-      '<ul class="qs-checklist">'+s.audit.map(([k,v])=>'<li><strong>'+esc(k)+'</strong> '+esc(v)+'</li>').join('')+'</ul></section>'+
-      '<section><h2>자료 원본</h2><div class="qs-sources">'+s.sources.map(([name,url])=>'<a class="school-service-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>').join('')+'</div></section>';
+      '<figcaption><dl>'+mix.map(x=>'<div><dt><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="'+x.color+'"/></svg>'+esc(x.k)+'</dt><dd>'+qsPct(x.weight)+'</dd><dd class="qs-mix-money">'+qsMoney.format(x.v)+'</dd></div>').join('')+'</dl></figcaption></figure>'+
+      '<p class="qs-note">총자산 '+qsMoney.format(s.gross)+' · 부채 '+qsMoney.format(s.liability)+' 차감 후 순자산 '+qsMoney.format(b.equity)+'</p></section>'+
+      '<section><h2>현금 보유 비중</h2><p class="qs-cash-head">'+qsPct(c.share)+' <small>총자산 대비 · '+qsMoney.format(c.amount)+'</small></p>'+
+      row('전 거래일 대비 비중',qsPct(c.shareDelta,true,'%p'))+row('전 거래일 대비 현금액',qsPct(c.amountDelta,true))+
+      '<p class="qs-note">비교 거래일: '+esc(c.previous)+'</p>'+
+      qsFundingStatus()+'</section></div>'+
+      '<section class="qs-peak"><h2>고점 대비 현재 위치</h2><p><strong>'+qsPct(peak.position)+'</strong> <span>고점 = 100% · 고점 대비 <b>'+qsPct(peak.drawdown,true)+'</b></span></p>'+
+      '<meter min="0" max="100" value="'+peak.position+'" aria-label="고점 대비 현재 순자산 비율"></meter>'+
+      '<p class="qs-note">최고 순자산 '+qsMoney.format(peak.value)+' ('+esc(peak.date)+') · 현재 '+qsMoney.format(b.equity)+' ('+esc(b.end)+')</p></section>'+
+      '<section><details><summary>전략 구성과 자료 원본</summary>'+s.strategyInfo.map(([k,v])=>row(k,v)).join('')+
+      '<ul class="qs-checklist">'+s.audit.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'+
+      '<div class="qs-sources">'+s.sources.map(([name,url])=>'<a class="school-service-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>').join('')+'</div></details></section>';
   }
   function qsClosingPrices(){
     const snap=qsCloses;
@@ -287,11 +363,11 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       (valid?'<p class="qs-note">미국 거래일 <time datetime="'+esc(snap.session)+'">'+esc(snap.session)+'</time> · USD · Yahoo Finance</p>'+
       '<div class="qs-close-rows">'+symbols.map(k=>row(k,new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(snap.closes[k]))).join('')+
       '</div><p class="qs-note">마지막 수신 (한국 시간): '+esc(time(snap.fetchedAt))+'</p>':'<p>확인된 종가를 아직 받지 못했습니다.</p>')+
-      '<small>휴장일이나 수집 실패 때는 마지막으로 확인한 종가를 유지합니다. 아래 백테스트 성과의 기준일과는 별개입니다.</small></section>';
+      '<small>휴장일이나 수집 실패 때는 마지막으로 확인한 종가를 유지합니다. 백테스트 성과의 기준일과는 별개입니다.</small></section>';
   }
   function qs(){
    const q=state.qs, report=qsSnapshotView(qsSnapshot);
-   return qsClosingPrices()+report+'<section><div class="section-head"><h2>내 검증 기록</h2><a href="#pickle/qs">피클 입력 →</a></div>'+
+   return report+qsClosingPrices()+'<section><div class="section-head"><h2>내 검증 기록</h2><a href="#pickle/qs">피클 입력 →</a></div>'+
    (q?row('상태',q.status)+row('확정 전략',q.strategy)+row('검증일',q.date)+row('검증 기간',q.start+' ~ '+q.end)+row('후보 비교',q.result):'<p>별도로 입력한 검증 기록은 여기에 표시됩니다.</p>')+
    (!report?'<a target="_blank" rel="noreferrer" href="'+archive+'">기존 비공개 구현 점검 보고서 ↗</a>':'')+'</section>';
   }
@@ -710,7 +786,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     const tabs=areas.map(k=>'<a href="#pickle/'+k+'"'+(id===k?' aria-current="page"':'')+'>'+labels[k]+'</a>').join('');
     return '<div class="input-head"><p>이 브라우저에서 저장하면 대시보드에 반영됩니다.</p><a class="text-link" href="#'+id+'">조회 화면 →</a></div>'+
       '<div class="input-tabs" role="group" aria-label="입력 영역">'+tabs+'</div>'+
-      (id==='qs'?researchEditor():editor(id))+(id==='spend'?subscriptionEditor()+recurring(true):id==='school'?gradeEditor()+activityEditor():'');
+      (id==='qs'?researchEditor()+qsFundingEditor():editor(id))+(id==='spend'?subscriptionEditor()+recurring(true):id==='school'?gradeEditor()+activityEditor():'');
   }
   function render(){
    gradeChartObserver?.disconnect();
@@ -732,6 +808,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
      bindNoticeReads();
      view.querySelectorAll('[data-scope]').forEach(btn=>btn.onclick=()=>{schoolScope=btn.dataset.scope;showNotices()});
    }
+   if(id==='qs'){if(input)bindQsFunding();else bindQsGrowth();}
    if(input){bindEditor(id);if(id==='spend')bindSubscriptionEditor();if(id==='school'){bindGradeEditor();bindActivityEditor();}}
    const picker=document.querySelector('#month');
    if(picker)picker.onchange=()=>{month=picker.value||current;render()};
