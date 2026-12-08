@@ -135,11 +135,17 @@ def check(page):
     page.get_by_role("link", name="성적 입력", exact=True).click()
     expect(page.locator("#grade-editor")).to_be_focused()
     grade = page.locator("#grade-form")
+    category = grade.get_by_role("combobox", name="교과구분", exact=True)
+    assert category.locator("option").all_text_contents() == [
+        "선택", "교양", "전공필수", "전공선택", "전공기초", "일반선택", "교직", "기타",
+    ]
+    expect(category).to_have_value("")
+    assert category.evaluate("(field) => field.required && !field.validity.valid")
     for name, score, credits in [("테스트 전공 A", "A+", "3"), ("테스트 교양", "B0", "1"),
                                  ("테스트 미취득", "F", "2"), ("테스트 통과", "S", "3")]:
         grade.get_by_label("년도").fill("2022")
         grade.get_by_label("학기", exact=True).select_option("2")
-        grade.get_by_label("교과구분").fill("교양" if name == "테스트 교양" else "전공선택")
+        category.select_option("교양" if name == "테스트 교양" else "전공선택")
         grade.get_by_label("교과목명").fill(name)
         grade.get_by_label("성적", exact=True).select_option(score)
         grade.get_by_label("학점", exact=True).fill(credits)
@@ -153,6 +159,7 @@ def check(page):
     expect(graph.locator(".gpa-score")).to_have_text("2.75")
     page.get_by_role("link", name="성적 입력", exact=True).click()
     page.get_by_role("button", name="테스트 교양 수정").click()
+    expect(category).to_have_value("교양")
     expect(grade.get_by_label("교양 영역 (해당 시)")).to_have_value("테스트 영역")
     grade.get_by_label("성적", exact=True).select_option("A0")
     grade.get_by_role("button", name="과목 수정 저장").click()

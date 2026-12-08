@@ -317,8 +317,9 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     return '<section id="grade-editor" tabindex="-1"><h2>과목별 성적 입력</h2><p>학기 평점은 과목 평점에 학점을 곱해 합산한 뒤, 평점에 반영되는 학점의 합으로 나눕니다. F는 0점으로 포함하고 S/U는 계산에서 제외합니다.</p>'+
       '<form id="grade-form"><label>년도<input required name="gradeYear" type="number" inputmode="numeric" min="1900" max="2100" step="1" value="'+esc(r?.year)+'"></label>'+
       '<label>학기<select required name="gradeTerm" aria-label="학기"><option value="1">1학기</option><option value="2"'+(r?.term===2?' selected':'')+'>2학기</option></select></label>'+
-      '<label>교과구분<input required maxlength="40" name="courseCategory" list="course-categories" value="'+esc(r?.category)+'"></label>'+
-      '<datalist id="course-categories">'+categories.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist>'+
+      '<label>교과구분<select required name="courseCategory"><option value="" disabled'+(!categories.includes(r?.category)?' selected':'')+'>선택</option>'+
+      categories.map(x=>'<option value="'+esc(x)+'"'+(r?.category===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'+
+      (r?.category&&!categories.includes(r.category)?'<small>기존 교과구분: '+esc(r.category)+'. 수정해 저장하려면 새 교과구분을 선택하세요.</small>':'')+
       '<label>교과목명<input required maxlength="120" name="courseName" value="'+esc(r?.name)+'"></label>'+
       '<label>성적<select required name="courseGrade" aria-label="성적"><option value="">선택</option>'+
       Object.keys(gradePoints).map(g=>'<option'+(r?.grade===g?' selected':'')+'>'+g+'</option>').join('')+'</select></label>'+
@@ -352,7 +353,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       const name=String(data.get('courseName')??'').trim(),category=String(data.get('courseCategory')??'').trim();
       const grade=String(data.get('courseGrade')??''),raw=String(data.get('courseCredits')??''),credits=Number(raw);
       const area=String(data.get('courseArea')??'').trim();
-      if(!Number.isInteger(year)||year<1900||year>2100||![1,2].includes(term)||!name||!category||
+      if(!Number.isInteger(year)||year<1900||year>2100||![1,2].includes(term)||!name||!categories.includes(category)||
         !Object.hasOwn(gradePoints,grade)||!raw||!Number.isFinite(credits)||credits<0||credits>99||
         Math.abs(credits*100-Math.round(credits*100))>1e-8){
         message('년도, 학기, 교과구분, 과목명, 성적, 학점을 확인하세요.');return;
