@@ -515,7 +515,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       return typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=max?[[key,value]]:[];
     }));
   }
-  function activitiesCard(service){
+  function activitiesCard(detail=false){
     const scores=activityValues(state.activityScores);
     const entries=Object.values(scores);
     const total=entries.length?Math.round(entries.reduce((sum,v)=>sum+v,0)*100)/100:'–';
@@ -528,17 +528,28 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
           '<span class="activity-bar-value'+(position>=80?' inside':'')+'" style="--score-position:'+position+'%">'+score+'</span>')+
         '</div></div>';
     }).join('');
-    return '<section class="school-service gpa-card activities-card" id="academic-activities" tabindex="-1">'+
-      '<h2 class="gpa-card-heading"><a class="activity-heading-link" href="'+service.url+'" target="_blank" rel="noopener noreferrer" aria-label="취업·진로 포털에서 자기계발활동기록부 열기">자기계발활동기록부 <span aria-hidden="true">+</span></a></h2>'+
+    return '<section class="school-service gpa-card activities-card"'+(detail?'':' id="academic-activities" tabindex="-1"')+'>'+
+      '<h2 class="gpa-card-heading">'+(detail?'활동점수 현황':'<a class="gpa-card-link" href="#school/activities/detail">자기계발활동기록부 <span aria-hidden="true">+</span></a>')+'</h2>'+
       '<span class="gpa-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h17M5 17v-2m4 2v-3m4 3v-5m4 5v-7M4 12c7-1 12-4 16-8m-4 0h4v4"/></svg></span>'+
       '<div class="activity-summary"><span>자기계발<br>활동점수</span><div><strong id="activity-total">'+total+'</strong> / 1,000점</div></div>'+
       '<figure class="activity-chart" aria-label="항목별 자기계발 활동점수"><figcaption><i aria-hidden="true"></i>내점수</figcaption>'+
       rows+'<div class="activity-axis" aria-hidden="true">'+Array.from({length:11},(_,i)=>'<span style="left:'+i*10+'%">'+(i*upper/10)+'</span>').join('')+'</div></figure>'+
       '</section>';
   }
+  function activityDetail(){
+    const scores=activityValues(state.activityScores);
+    const portal=schoolServices.find(s=>s.id==='activities').url;
+    return '<div id="activity-detail" tabindex="-1"><div class="grade-detail-actions">'+
+      '<a href="#school/activities">← 자기계발활동기록부 카드로</a><a href="#pickle/school/activities">활동점수 입력</a></div>'+
+      '<div class="school-services">'+activitiesCard(true)+'</div>'+
+      '<section><h2>항목별 점수</h2><dl class="activity-score-list">'+
+      activityCategories.map(([key,label,cap])=>'<div><dt>'+label+'</dt><dd>'+
+        (Object.hasOwn(scores,key)?'<strong>'+scores[key]+'점</strong> / '+cap+'점':'미입력 · 최대 '+cap+'점')+'</dd></div>').join('')+
+      '</dl></section><a class="school-service-link" href="'+esc(portal)+'" target="_blank" rel="noopener noreferrer">취업·진로 포털에서 공식 점수 확인 ↗</a></div>';
+  }
   function activityEditor(){
     const scores=activityValues(state.activityScores);
-    return '<section id="activity-editor" tabindex="-1"><div class="section-head"><h2>자기계발활동 점수 입력</h2><a class="text-link" href="#school/activities">그래프 보기 →</a></div>'+
+    return '<section id="activity-editor" tabindex="-1"><div class="section-head"><h2>자기계발활동 점수 입력</h2><a class="text-link" href="#school/activities/detail">그래프 보기 →</a></div>'+
       '<p>학교 포털의 항목별 활동점수를 입력하세요. 아직 모르는 점수는 빈칸으로 두면 됩니다.</p>'+
       '<form id="activity-scores-form">'+activityCategories.map(([key,label,max])=>
         '<label>'+label+' (최대 '+max+'점)<input name="'+key+'" type="number" min="0" max="'+max+'" step="0.01" value="'+(scores[key]??'')+'"></label>').join('')+
@@ -573,9 +584,9 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<p>학적 상태는 전남대 포털에서 확인할 수 있습니다.</p>';
     return '<section class="school-overview" aria-labelledby="school-status"><h2 id="school-status">현재 학적 상태</h2>'+summary+
       '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
-        '<a href="#school/'+s.id+(['grades','credits'].includes(s.id)?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
+        '<a href="#school/'+s.id+(['grades','credits','activities'].includes(s.id)?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
       '<div class="school-services">'+schoolServices.map(s=>s.id==='grades'?
-        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard():s.id==='activities'?activitiesCard(s):
+        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard():s.id==='activities'?activitiesCard():
         '<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+esc(s.title)+'</h2><p>'+esc(s.path)+
         '</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
   }
@@ -585,6 +596,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       page==='pickle'&&area==='school'&&detail==='activities'?'activity-editor':
       page==='school'&&area==='grades'&&detail==='detail'?'grade-detail':
       page==='school'&&area==='credits'&&detail==='detail'?'graduation-detail':
+      page==='school'&&area==='activities'&&detail==='detail'?'activity-detail':
       page==='school'&&schoolServices.some(s=>s.id===area)?'academic-'+area:'';
     if(!id)return false;
     const target=document.getElementById(id);
@@ -603,6 +615,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
     const [page,area,detail]=location.hash.slice(1).split('/');
     if(page==='school'&&area==='grades'&&detail==='detail')return {input:false,id:'school',gradeDetails:true};
     if(page==='school'&&area==='credits'&&detail==='detail')return {input:false,id:'school',graduationDetails:true};
+    if(page==='school'&&area==='activities'&&detail==='detail')return {input:false,id:'school',activityDetails:true};
     if(page==='pickle')return {input:true,id:areas.includes(area)?area:'finance'};
     return {input:false,id:Object.hasOwn(labels,page)?page:'home'};
   }
@@ -614,17 +627,17 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
   }
   function render(){
    gradeChartObserver?.disconnect();
-   const {id,input,gradeDetails,graduationDetails}=route();
+   const {id,input,gradeDetails,graduationDetails,activityDetails}=route();
    document.querySelector('footer').hidden=input||id!=='home';
-   const title=gradeDetails?'상세 성적':graduationDetails?'졸업 상세':input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
+   const title=gradeDetails?'상세 성적':graduationDetails?'졸업 상세':activityDetails?'자기계발활동기록부 상세':input?'피클 입력':id==='home'?'오늘의 현황':labels[id];
    document.title=title+' · JHS';
    nav.innerHTML=Object.entries(labels).map(([k,v])=>'<a href="#'+k+'"'+(!input&&id===k?' aria-current="page"':'')+'>'+v+'</a>').join('');
    const trigger=document.querySelector('#pickle-trigger');
-   trigger.href=(gradeDetails||graduationDetails)?'#pickle/school/grades':location.hash==='#school/activities'?'#pickle/school/activities':'#pickle/'+(id==='home'?'finance':id);
+   trigger.href=(gradeDetails||graduationDetails)?'#pickle/school/grades':(activityDetails||location.hash==='#school/activities')?'#pickle/school/activities':'#pickle/'+(id==='home'?'finance':id);
    trigger.toggleAttribute('data-active',input);
    view.classList.toggle('editing',input);
-   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(gradeDetails?gradeDetail():graduationDetails?graduationDetail():input?inputView(id):({home,finance,spend,qs,school}[id])());
-   if(!input&&id==='school'&&!gradeDetails&&!graduationDetails){
+   view.innerHTML='<div class="page-title"><h1>'+title+'</h1>'+(id==='home'&&!input?'<time datetime="'+today+'">'+esc(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date()))+'</time>':'')+'</div>'+(gradeDetails?gradeDetail():graduationDetails?graduationDetail():activityDetails?activityDetail():input?inputView(id):({home,finance,spend,qs,school}[id])());
+   if(!input&&id==='school'&&!gradeDetails&&!graduationDetails&&!activityDetails){
      bindGradeChart();
      showNotices();
      bindNoticeReads();

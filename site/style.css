@@ -187,9 +187,6 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
 .graduation-category .grade-term-head strong{color:#ab4b20;font-variant-numeric:tabular-nums}
 
 /* Personal activity record: portal-style single-series score chart. */
-.activity-heading-link{display:inline-flex;align-items:center;min-height:44px;gap:6px;text-decoration:none}
-.activity-heading-link:hover{text-decoration:underline;text-underline-offset:4px}
-.activity-heading-link span{color:#a3a3a3;font-size:1.16em;font-weight:400}
 .activity-summary{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,30px);padding:clamp(2px,1.8vw,24px) 0 clamp(16px,3.3vw,40px);border-bottom:1px solid #e9e9e9;color:#767676;font-size:clamp(14px,2vw,23px)}
 .activity-summary>span{font-weight:550}
 .activity-summary>div{white-space:nowrap}
@@ -214,3 +211,10 @@ meter::-moz-meter-bar{background:#357c70;border-radius:10px}
   .activity-axis span:nth-child(even){display:none}
   .activity-track{background-size:100% 100%;background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(20% - 1px),#e4e4e4 calc(20% - 1px),#e4e4e4 20%)}
 }
+
+#activity-detail{scroll-margin-block-start:16px}
+.activity-score-list{margin:0}
+.activity-score-list>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.activity-score-list>div:last-child{border-bottom:0}
+.activity-score-list dd{margin:0;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.activity-score-list strong{color:var(--ink)}
