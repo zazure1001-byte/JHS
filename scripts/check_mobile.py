@@ -13,7 +13,7 @@ def navigate(page, label):
 def open_input(page, section):
     navigate(page, section)
     expect(page.locator("main form")).to_have_count(0)
-    page.get_by_role("link", name="피클 입력").click()
+    page.get_by_role("link", name="피클 입력", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="피클 입력")).to_be_visible()
 
 
@@ -320,7 +320,7 @@ def check(page):
             navigate(page, area)
             expect(page.locator("main form")).to_have_count(0)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,area)
-            page.get_by_role("link", name="피클 입력").click()
+            page.get_by_role("link", name="피클 입력", exact=True).click()
             expect(page.get_by_role("heading", level=1, name="피클 입력")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,area,"input")
     navigate(page, "홈")
