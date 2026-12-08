@@ -18,6 +18,15 @@ export function courseTermGrades(courses,legacy=[]){
   const older=legacy.filter(r=>!(terms.get(termKey(r))?.credits>0)).map(r=>({...r,legacy:true}));
   return [...computed,...older].sort(termOrder);
 }
+export function graduationProgress(courses){
+  const required=130, curriculumYear=2024;
+  const earnedUnits=courses.reduce((units,{grade,credits})=>
+    (grade==='S'||(Object.hasOwn(gradePoints,grade)&&gradePoints[grade]>0))&&Number.isFinite(credits)&&credits>0
+      ? units+Math.round(credits*100) : units, 0);
+  const percent=Math.min(100,earnedUnits/required);
+  return {curriculumYear,required,earned:earnedUnits/100,
+    remaining:Math.max(0,required*100-earnedUnits)/100,percent};
+}
 export function mountDashboard({spending, subscriptions, dateOK}, notice, academicStatus=null) {
   const labels={home:'홈',finance:'금융',spend:'소비 현황',qs:'QS 연구소',school:'행정·학사'};
   const view=document.querySelector('#view'), nav=document.querySelector('nav');
@@ -424,6 +433,22 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       catch(error){message(error.message);}
     });
   }
+  function graduationCard(service){
+    const {curriculumYear,required,earned,remaining,percent}=graduationProgress(state.courses);
+    const value=Math.round(percent)+'%';
+    return '<section class="school-service gpa-card graduation-card" id="academic-credits" tabindex="-1">'+
+      '<h2 class="gpa-card-heading"><a class="gpa-card-link" href="'+esc(service.url)+'" target="_blank" rel="noopener noreferrer" aria-label="졸업: 전남대 포털에서 공식 이수 학점 확인">졸업 <span aria-hidden="true">+</span></a></h2>'+
+      '<span class="gpa-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 8.5 12 3l11 5.5L12 14 1 8.5Zm5 5 6 3 6-3V18c-3.5 3-8.5 3-12 0v-4.5Z"/><path d="M21 10v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>'+
+      '<div class="graduation-year"><span>교육과정 적용연도</span><strong>'+curriculumYear+'년</strong></div>'+
+      '<div class="graduation-progress"><dl class="graduation-totals">'+
+      '<div><dt>졸업학점</dt><dd data-credit="required">'+required+'</dd></div>'+
+      '<div class="graduation-earned"><dt>취득학점</dt><dd data-credit="earned">'+earned+'</dd></div>'+
+      '<div><dt>잔여학점</dt><dd data-credit="remaining">'+remaining+'</dd></div></dl>'+
+      '<svg class="graduation-ring" viewBox="0 0 100 100" role="img" aria-label="입력한 과목 기준 졸업학점 진행률 '+value+'">'+
+      '<circle class="graduation-ring-track" cx="50" cy="50" r="41"/>'+
+      (percent>0?'<circle class="graduation-ring-fill" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="'+percent.toFixed(4)+' 100" transform="rotate(-90 50 50)"/>':'')+
+      '<text x="50" y="50" text-anchor="middle" dominant-baseline="central">'+value+'</text></svg></div></section>';
+  }
   function schoolOverview(){
     const status=academicStatus;
     const summary=status?'<div class="school-state-line"><strong>'+esc(status.status)+'</strong><span>'+esc(status.year)+' · '+esc(status.major)+'</span></div>'+
@@ -433,7 +458,7 @@ export function mountDashboard({spending, subscriptions, dateOK}, notice, academ
       '<div class="school-shortcuts" role="group" aria-label="학사 메뉴 바로가기">'+schoolServices.map(s=>
         '<a href="#school/'+s.id+(s.id==='grades'?'/detail':'')+'"><span class="school-shortcut-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+s.icon+'</svg></span><span>'+esc(s.title)+'</span></a>').join('')+'</div></section>'+
       '<div class="school-services">'+schoolServices.map(s=>s.id==='grades'?
-        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':
+        '<section class="school-service gpa-card" id="academic-grades" tabindex="-1">'+gradeHistory()+'</section>':s.id==='credits'?graduationCard(s):
         '<section class="school-service" id="academic-'+s.id+'" tabindex="-1"><h2>'+esc(s.title)+'</h2><p>'+esc(s.path)+
         '</p><a class="school-service-link" href="'+s.url+'" target="_blank" rel="noopener noreferrer">'+esc(s.action)+'</a></section>').join('')+'</div>';
   }
