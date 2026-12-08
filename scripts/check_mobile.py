@@ -176,6 +176,16 @@ def check(page):
     page.get_by_role("button", name="테스트 미취득 삭제").click()
     navigate(page, "행정·학사")
     expect(graph.locator(".gpa-score")).to_have_text("4.38")
+    expect(graph.locator(".rose .gpa-bar")).to_have_css("fill", "rgb(255, 220, 230)")
+    expect(graph.locator(".gpa-term-label")).to_have_css("font-size", "11px")
+    expect(graph.locator(".gpa-score")).to_have_css("font-weight", "400")
+    mobile_width = graph.bounding_box()["width"]
+    page.set_viewport_size({"width": 1024, "height": 850})
+    assert 13 <= graph.locator(".gpa-term-label").evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)") <= 16
+    expect(graph).not_to_have_attribute("width", str(round(mobile_width)))
+    assert graph.bounding_box()["width"] > mobile_width
+    page.set_viewport_size({"width": 360, "height": 800})
+    expect(graph.locator(".gpa-term-label")).to_have_css("font-size", "11px")
     card = page.locator("#academic-grades")
     expect(card.locator("p, small, .school-service-link, form")).to_have_count(0)
     card.click(position={"x": 25, "y": 95})
