@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "checked": "2026-12-10T10:23:06+00:00",
-  "success": "2026-12-10T10:23:06+00:00",
+  "checked": "2026-12-11T11:33:46+00:00",
+  "success": "2026-12-11T11:33:46+00:00",
   "failed": [],
-  "new": 0,
+  "new": 2,
   "items": [
     {
       "url": "https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do",
@@ -369,6 +369,30 @@
       "url": "https://physics.jnu.ac.kr/bbs/physics/2140/1063366/artclView.do",
       "kind": "학사",
       "title": "2026학년도 2학기 기초과학 실험(일반물리실험2) 온라인 설문 조사 실시 및 협조 요청",
+      "deadline": null,
+      "evidence": "원문 확인 필요",
+      "target": "원문 확인 필요",
+      "documents": "원문 확인 필요",
+      "leave": "원문 확인 필요",
+      "military": "원문 확인 필요",
+      "summary": ""
+    },
+    {
+      "url": "https://physics.jnu.ac.kr/bbs/physics/2140/1063660/artclView.do",
+      "kind": "학사",
+      "title": "[1/4~8]2027학년도 1학기 학부 및 대학원 재입학 실시 안내 새글",
+      "deadline": null,
+      "evidence": "원문 확인 필요",
+      "target": "원문 확인 필요",
+      "documents": "재입학 내신자 명단(붙임5), 대학교수회 회의록",
+      "leave": "원문 확인 필요",
+      "military": "원문 확인 필요",
+      "summary": ""
+    },
+    {
+      "url": "https://physics.jnu.ac.kr/bbs/physics/2140/1063657/artclView.do",
+      "kind": "학사",
+      "title": "2027학년도 제1학기 휴학·복학 신청 안내 새글",
       "deadline": null,
       "evidence": "원문 확인 필요",
       "target": "원문 확인 필요",
