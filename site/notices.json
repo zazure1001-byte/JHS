@@ -1,9 +1,12 @@
 {
-  "status": "ok",
-  "checked": "2026-12-11T11:33:46+00:00",
+  "status": "failed",
+  "checked": "2026-12-12T11:50:53+00:00",
   "success": "2026-12-11T11:33:46+00:00",
-  "failed": [],
-  "new": 2,
+  "failed": [
+    "학사",
+    "장학"
+  ],
+  "new": 0,
   "items": [
     {
       "url": "https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do",
