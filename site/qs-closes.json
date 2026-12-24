@@ -1,10 +1,10 @@
 {
-  "session": "2026-12-22",
+  "session": "2026-12-23",
   "closes": {
-    "SOXL": 38.15,
-    "TQQQ": 52.08
+    "SOXL": 40.05,
+    "TQQQ": 53.72
   },
   "currency": "USD",
   "source": "Yahoo Finance",
-  "fetchedAt": "2026-12-23T02:17:09+00:00"
+  "fetchedAt": "2026-12-24T02:35:30+00:00"
 }
