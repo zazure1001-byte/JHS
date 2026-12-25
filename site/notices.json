@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "checked": "2026-12-24T02:35:03+00:00",
-  "success": "2026-12-24T02:35:03+00:00",
+  "checked": "2026-12-25T02:31:48+00:00",
+  "success": "2026-12-25T02:31:48+00:00",
   "failed": [],
-  "new": 0,
+  "new": 2,
   "items": [
     {
       "url": "https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do",
@@ -417,6 +417,30 @@
       "url": "https://physics.jnu.ac.kr/bbs/physics/2142/1064353/artclView.do",
       "kind": "장학",
       "title": "[1/4~8까지] 2027년 상반기 외국어·종합시험 실시 및 면제처리 시행 계획 알림",
+      "deadline": null,
+      "evidence": "원문 확인 필요",
+      "target": "원문 확인 필요",
+      "documents": "원문 확인 필요",
+      "leave": "원문 확인 필요",
+      "military": "원문 확인 필요",
+      "summary": ""
+    },
+    {
+      "url": "https://physics.jnu.ac.kr/bbs/physics/2142/1064614/artclView.do",
+      "kind": "장학",
+      "title": "[첨단융합대학] 패키지 지원대학 - 대만 해외연수 프로그램(~12.28까지접수)",
+      "deadline": "2026-12-28",
+      "evidence": "- 접수마감 : 2026.12.28.(월) 15:00까지",
+      "target": "첨단융합대학 반도체 유관 학생",
+      "documents": "원문 확인 필요",
+      "leave": "원문 확인 필요",
+      "military": "원문 확인 필요",
+      "summary": ""
+    },
+    {
+      "url": "https://physics.jnu.ac.kr/bbs/physics/2142/1064611/artclView.do",
+      "kind": "장학",
+      "title": "[~12/28까지] 반도체공동연구소 주관 동계 대만 해외연수 비교과 프로그램",
       "deadline": null,
       "evidence": "원문 확인 필요",
       "target": "원문 확인 필요",
