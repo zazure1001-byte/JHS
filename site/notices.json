@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "checked": "2026-12-31T02:37:24+00:00",
-  "success": "2026-12-31T02:37:24+00:00",
+  "checked": "2027-01-01T02:42:39+00:00",
+  "success": "2027-01-01T02:42:39+00:00",
   "failed": [],
-  "new": 0,
+  "new": 1,
   "items": [
     {
       "url": "https://physics.jnu.ac.kr/bbs/physics/2148/1061460/artclView.do",
@@ -444,6 +444,18 @@
       "deadline": null,
       "evidence": "원문 확인 필요",
       "target": "원문 확인 필요",
+      "documents": "원문 확인 필요",
+      "leave": "원문 확인 필요",
+      "military": "원문 확인 필요",
+      "summary": ""
+    },
+    {
+      "url": "https://physics.jnu.ac.kr/bbs/physics/2140/1065401/artclView.do",
+      "kind": "장학",
+      "title": "2027학년도 제1학기 등록 공고[2/16~19]",
+      "deadline": null,
+      "evidence": "원문 확인 필요",
+      "target": "정해진 기간 내에 등록금 전액 납부가 어려워 분할납부하고자 하는 학생",
       "documents": "원문 확인 필요",
       "leave": "원문 확인 필요",
       "military": "원문 확인 필요",
